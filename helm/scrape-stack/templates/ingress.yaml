@@ -1,5 +1,10 @@
 {{- if .Values.ingress.enabled }}
-{{- $stackDomain := .Values.domains.stack }}
+{{- /* Each LAN host also on its home.arpa twin while the LAN moves off .local (RFC 6762 reserves .local for mDNS,
+       so phones and Tailscale clients won't resolve it): webcache.scrapestack.local -> webcache.scrapestack.home.arpa. */}}
+{{- $stackDomains := list .Values.domains.stack }}
+{{- if hasSuffix ".local" .Values.domains.stack }}
+{{- $stackDomains = append $stackDomains (printf "%s.home.arpa" (trimSuffix ".local" .Values.domains.stack)) }}
+{{- end }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -10,7 +15,8 @@ metadata:
 spec:
   ingressClassName: {{ .Values.ingress.className }}
   rules:
-    - host: {{ include "scrape-stack.fqdn" (dict "prefix" .Values.ingress.prefixes.webcache "domain" $stackDomain) }}
+    {{- range $stackDomain := $stackDomains }}
+    - host: {{ include "scrape-stack.fqdn" (dict "prefix" $.Values.ingress.prefixes.webcache "domain" $stackDomain) }}
       http:
         paths:
           - path: /
@@ -20,6 +26,7 @@ spec:
                 name: webcache
                 port:
                   number: 8000
+    {{- end }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -31,7 +38,8 @@ metadata:
 spec:
   ingressClassName: {{ .Values.ingress.className }}
   rules:
-    - host: {{ include "scrape-stack.fqdn" (dict "prefix" .Values.ingress.prefixes.imgcache "domain" $stackDomain) }}
+    {{- range $stackDomain := $stackDomains }}
+    - host: {{ include "scrape-stack.fqdn" (dict "prefix" $.Values.ingress.prefixes.imgcache "domain" $stackDomain) }}
       http:
         paths:
           - path: /
@@ -41,6 +49,7 @@ spec:
                 name: imgcache
                 port:
                   number: 8010
+    {{- end }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -52,7 +61,8 @@ metadata:
 spec:
   ingressClassName: {{ .Values.ingress.className }}
   rules:
-    - host: {{ include "scrape-stack.fqdn" (dict "prefix" .Values.ingress.prefixes.vidcache "domain" $stackDomain) }}
+    {{- range $stackDomain := $stackDomains }}
+    - host: {{ include "scrape-stack.fqdn" (dict "prefix" $.Values.ingress.prefixes.vidcache "domain" $stackDomain) }}
       http:
         paths:
           - path: /
@@ -62,6 +72,7 @@ spec:
                 name: vidcache
                 port:
                   number: 8020
+    {{- end }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -73,7 +84,8 @@ metadata:
 spec:
   ingressClassName: {{ .Values.ingress.className }}
   rules:
-    - host: {{ include "scrape-stack.fqdn" (dict "prefix" .Values.ingress.prefixes.filecache "domain" $stackDomain) }}
+    {{- range $stackDomain := $stackDomains }}
+    - host: {{ include "scrape-stack.fqdn" (dict "prefix" $.Values.ingress.prefixes.filecache "domain" $stackDomain) }}
       http:
         paths:
           - path: /
@@ -83,6 +95,7 @@ spec:
                 name: filecache
                 port:
                   number: 8030
+    {{- end }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -94,7 +107,8 @@ metadata:
 spec:
   ingressClassName: {{ .Values.ingress.className }}
   rules:
-    - host: {{ include "scrape-stack.fqdn" (dict "prefix" .Values.ingress.prefixes.authUi "domain" $stackDomain) }}
+    {{- range $stackDomain := $stackDomains }}
+    - host: {{ include "scrape-stack.fqdn" (dict "prefix" $.Values.ingress.prefixes.authUi "domain" $stackDomain) }}
       http:
         paths:
           - path: /
@@ -104,6 +118,7 @@ spec:
                 name: request-auth-ui
                 port:
                   number: 80
+    {{- end }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -115,7 +130,8 @@ metadata:
 spec:
   ingressClassName: {{ .Values.ingress.className }}
   rules:
-    - host: {{ include "scrape-stack.fqdn" (dict "prefix" .Values.ingress.prefixes.cacheBrowserUi "domain" $stackDomain) }}
+    {{- range $stackDomain := $stackDomains }}
+    - host: {{ include "scrape-stack.fqdn" (dict "prefix" $.Values.ingress.prefixes.cacheBrowserUi "domain" $stackDomain) }}
       http:
         paths:
           - path: /api/
@@ -132,6 +148,7 @@ spec:
                 name: cache-browser-ui
                 port:
                   number: 80
+    {{- end }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -143,7 +160,8 @@ metadata:
 spec:
   ingressClassName: {{ .Values.ingress.className }}
   rules:
-    - host: {{ include "scrape-stack.fqdn" (dict "prefix" .Values.ingress.prefixes.cacheBrowserApi "domain" $stackDomain) }}
+    {{- range $stackDomain := $stackDomains }}
+    - host: {{ include "scrape-stack.fqdn" (dict "prefix" $.Values.ingress.prefixes.cacheBrowserApi "domain" $stackDomain) }}
       http:
         paths:
           - path: /
@@ -153,6 +171,7 @@ spec:
                 name: cache-browser-api
                 port:
                   number: 8040
+    {{- end }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -167,7 +186,8 @@ metadata:
 spec:
   ingressClassName: {{ .Values.ingress.className }}
   rules:
-    - host: {{ include "scrape-stack.fqdn" (dict "prefix" .Values.ingress.prefixes.cacheBrowserUi "domain" $stackDomain) }}
+    {{- range $stackDomain := $stackDomains }}
+    - host: {{ include "scrape-stack.fqdn" (dict "prefix" $.Values.ingress.prefixes.cacheBrowserUi "domain" $stackDomain) }}
       http:
         paths:
           - path: /proxy/web(/|$)(.*)
@@ -198,4 +218,5 @@ spec:
                 name: filecache
                 port:
                   number: 8030
+    {{- end }}
 {{- end }}
