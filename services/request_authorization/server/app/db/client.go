@@ -202,9 +202,10 @@ func (c *Client) UpsertDomain(name string) error {
 	return err
 }
 
-// robots_txt_cache.is_overridden is INTEGER where this server created the table (schema.sql) and BOOLEAN
-// where the management API's create_all did; every query reads and compares it as is_overridden::int, which
-// works on both (a bare "= 0" failed on BOOLEAN, so no robots.txt was ever stored there).
+// robots_txt_cache.is_overridden is INTEGER where this server created the table (schema.sql) and BOOLEAN NOT
+// NULL with no default where the management API's create_all did. Every query reads and compares it as
+// is_overridden::int and inserts it as the untyped '0', which work on both; a bare "= 0" and an insert that
+// left it to the default both failed on the API's table, so no robots.txt was ever stored there.
 func (c *Client) GetRobotsTxt(domain string) (*RobotsTxtRow, error) {
 	row := c.db.QueryRow(`
 		SELECT domain, crawl_delay_ms,
@@ -238,8 +239,8 @@ func (c *Client) GetRobotsTxt(domain string) (*RobotsTxtRow, error) {
 func (c *Client) UpsertRobotsTxtSuccess(domain string, crawlDelayMs int64, ttlHours int64) error {
 	expiresAt := time.Now().UTC().Add(time.Duration(ttlHours) * time.Hour)
 	_, err := c.db.Exec(`
-		INSERT INTO robots_txt_cache (domain, crawl_delay_ms, fetched_at, expires_at, checked_at)
-		VALUES ($1, $2, NOW(), $3, NOW())
+		INSERT INTO robots_txt_cache (domain, crawl_delay_ms, fetched_at, expires_at, checked_at, is_overridden)
+		VALUES ($1, $2, NOW(), $3, NOW(), '0')
 		ON CONFLICT (domain) DO UPDATE SET
 			crawl_delay_ms = excluded.crawl_delay_ms,
 			fetched_at     = excluded.fetched_at,
@@ -254,8 +255,8 @@ func (c *Client) UpsertRobotsTxtSuccess(domain string, crawlDelayMs int64, ttlHo
 func (c *Client) UpsertRobotsTxtNotFound(domain string, retryHours int64) error {
 	expiresAt := time.Now().UTC().Add(time.Duration(retryHours) * time.Hour)
 	_, err := c.db.Exec(`
-		INSERT INTO robots_txt_cache (domain, checked_at, expires_at)
-		VALUES ($1, NOW(), $2)
+		INSERT INTO robots_txt_cache (domain, checked_at, expires_at, is_overridden)
+		VALUES ($1, NOW(), $2, '0')
 		ON CONFLICT (domain) DO UPDATE SET
 			checked_at = NOW(),
 			expires_at = $3,
