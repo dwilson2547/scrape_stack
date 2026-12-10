@@ -1,6 +1,7 @@
 from datetime import datetime
 from typing import Optional
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, func
+from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, func
+from sqlalchemy.types import TypeDecorator
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .database import Base
 
@@ -38,6 +39,21 @@ class Domain(Base):
     bucket: Mapped[Optional[Bucket]] = relationship("Bucket", back_populates="domains")
 
 
+class FlexBool(TypeDecorator):
+    """robots_txt_cache.is_overridden is INTEGER where the gRPC server created the table (its schema.sql) and
+    BOOLEAN where this API's create_all did. Binding Python True/False failed on INTEGER ("is of type integer
+    but expression is of type boolean"), so overrides never saved there. Bind untyped text ('1'/'0'), which
+    Postgres assigns to either column type; read either back as bool. New tables get INTEGER, like schema.sql."""
+    impl = Integer
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        return None if value is None else ("1" if value else "0")
+
+    def process_result_value(self, value, dialect):
+        return None if value is None else bool(int(value))
+
+
 class RobotsTxtCache(Base):
     __tablename__ = "robots_txt_cache"
 
@@ -48,7 +64,7 @@ class RobotsTxtCache(Base):
     fetched_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
     expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
     checked_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
-    is_overridden: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_overridden: Mapped[bool] = mapped_column(FlexBool, default=False, nullable=False)
     override_delay_ms: Mapped[Optional[int]] = mapped_column(Integer)
     original_crawl_delay_ms: Mapped[Optional[int]] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

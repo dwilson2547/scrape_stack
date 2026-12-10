@@ -146,7 +146,7 @@ func (c *Client) ListDomainLimitRows() ([]DomainLimitRows, error) {
 		       r.domain, r.crawl_delay_ms,
 		       EXTRACT(EPOCH FROM r.expires_at)::BIGINT * 1000,
 		       EXTRACT(EPOCH FROM r.checked_at)::BIGINT * 1000,
-		       r.is_overridden, r.override_delay_ms, r.original_crawl_delay_ms
+		       r.is_overridden::int, r.override_delay_ms, r.original_crawl_delay_ms
 		FROM domains d
 		LEFT JOIN buckets b ON d.bucket_id = b.id
 		LEFT JOIN robots_txt_cache r ON r.domain = d.name
@@ -202,12 +202,15 @@ func (c *Client) UpsertDomain(name string) error {
 	return err
 }
 
+// robots_txt_cache.is_overridden is INTEGER where this server created the table (schema.sql) and BOOLEAN
+// where the management API's create_all did; every query reads and compares it as is_overridden::int, which
+// works on both (a bare "= 0" failed on BOOLEAN, so no robots.txt was ever stored there).
 func (c *Client) GetRobotsTxt(domain string) (*RobotsTxtRow, error) {
 	row := c.db.QueryRow(`
 		SELECT domain, crawl_delay_ms,
 		       EXTRACT(EPOCH FROM expires_at)::BIGINT * 1000,
 		       EXTRACT(EPOCH FROM checked_at)::BIGINT * 1000,
-		       is_overridden, override_delay_ms, original_crawl_delay_ms
+		       is_overridden::int, override_delay_ms, original_crawl_delay_ms
 		FROM robots_txt_cache WHERE domain = $1`, domain)
 
 	var r RobotsTxtRow
@@ -243,7 +246,7 @@ func (c *Client) UpsertRobotsTxtSuccess(domain string, crawlDelayMs int64, ttlHo
 			expires_at     = excluded.expires_at,
 			checked_at     = excluded.checked_at,
 			updated_at     = NOW()
-		WHERE robots_txt_cache.is_overridden = 0`,
+		WHERE robots_txt_cache.is_overridden::int = 0`,
 		domain, crawlDelayMs, expiresAt)
 	return err
 }
