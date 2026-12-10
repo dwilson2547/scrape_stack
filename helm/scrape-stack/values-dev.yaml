@@ -15,7 +15,7 @@ imagePullPolicy: Always
 # Pinned in dev first, then on main once proven (2026-12-10): request-auth-server with /resolved for the
 # scrape-job-manager UI's Rate limits page. Helm merges this map into values.yaml's `images`.
 images:
-  requestAuthServer: dwilson2547/request-auth-server:sha-124b722c0b01
+  requestAuthServer: dwilson2547/request-auth-server:sha-e256b795bdfc
 
 persistence:
   webcache:
