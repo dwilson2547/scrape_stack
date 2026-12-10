@@ -93,23 +93,18 @@ func (m *Manager) getOrCreate(domain string) *Pool {
 		return p
 	}
 
-	cfg := m.resolveConfig(domain)
+	cfg := m.resolve(m.globalConfig, domain).Config() // m.mu held for writing
 	p := NewPool(domain, cfg)
 	m.pools[domain] = p
 	go m.initDomain(domain)
 	return p
 }
 
-// resolveConfig builds a Config for domain using the priority chain in Resolve.
-func (m *Manager) resolveConfig(domain string) Config {
-	return m.resolve(domain).Config()
-}
-
-// resolve reads the domain's rows and applies Resolve. A database error gives the defaults, as before.
-func (m *Manager) resolve(domain string) Resolved {
-	m.mu.RLock()
-	global := m.globalConfig
-	m.mu.RUnlock()
+// resolve reads the domain's rows and applies Resolve with the given global config. It takes no lock:
+// getOrCreate calls it while holding m.mu for writing (sync.RWMutex is not reentrant, so taking the read
+// lock here deadlocked the first permit request for every new domain), and each caller passes the global
+// config it read under its own lock. A database error gives the defaults, as before.
+func (m *Manager) resolve(global db.GlobalConfig, domain string) Resolved {
 	domRow, bucketRow, err := m.dbClient.GetDomainWithBucket(domain)
 	if err != nil {
 		domRow, bucketRow = nil, nil
@@ -128,9 +123,12 @@ func (m *Manager) AllResolved() ([]Resolved, error) {
 	if err != nil {
 		return nil, err
 	}
+	m.mu.RLock()
+	global := m.globalConfig
+	m.mu.RUnlock()
 	out := make([]Resolved, 0, len(names))
 	for _, name := range names {
-		out = append(out, m.resolve(name))
+		out = append(out, m.resolve(global, name))
 	}
 	return out, nil
 }
@@ -191,8 +189,7 @@ func (m *Manager) reload() error {
 	m.mu.Unlock()
 
 	for domain, p := range pools {
-		newCfg := m.resolveConfig(domain)
-		p.UpdateConfig(newCfg)
+		p.UpdateConfig(m.resolve(cfg, domain).Config())
 	}
 	return nil
 }
