@@ -38,7 +38,7 @@ OTel export → OTLP gRPC :4317 (external stack, configurable via OTEL_EXPORTER_
 
 The gRPC server and FastAPI both access SQLite directly. The API is management-only; it is never in the hot path for permit issuance.
 
-The gRPC server caches domain/bucket/global config in-memory and reloads from SQLite at a configurable interval (default 30s). This keeps SQLite off the permit grant hot path. Config changes made via the API take effect within one reload interval.
+The gRPC server caches domain/bucket/global config in-memory and reloads from SQLite at a configurable interval (default 30s). This keeps SQLite off the permit grant hot path. Config changes made via the API take effect within one reload interval. The reload reads every domain with its bucket and robots.txt row in one query; a database error leaves the live pools on their current limits. A changed `config_reload_interval_seconds` applies from the next tick (since 2026-12-10; before, at restart).
 
 ---
 
@@ -162,10 +162,15 @@ junkyard-bucket:  lkq.com, pick-n-pull.com, row52.com
 
 **Unknown domain (no DB entry):** Server creates an in-memory pool using global defaults, inserts a `domains` row, and triggers an async robots.txt fetch. Permits are issued immediately using global defaults while the fetch is in flight; config is updated once the fetch completes.
 
-- Fetched on first permit request for an unknown domain
+- Fetched on a domain's first permit request after a server start
 - Stored in DB with `fetched_at`, `expires_at` (configurable TTL, default 24h)
-- If expired at request time: server re-fetches before issuing permit
-- If fetch fails: record `checked_at`, retry at configurable interval (default 24h)
+- Re-fetched by the config reload (since 2026-12-10; before that, only at the next restart): for a domain
+  with a live pool whose row is missing or whose `expires_at` has passed or been cleared
+  (`POST /robots/{domain}/refresh` clears it). Never for an overridden row (a fetch doesn't overwrite it).
+  One fetch at a time per domain; permits keep flowing on the current limit meanwhile.
+- If fetch fails: record `checked_at`, retry after `robots_txt_retry_hours` (default 24h), same mechanism
+- A domain row removed while its pool is live is re-created by the next reload (else the pool would run on
+  the defaults, ignoring robots.txt, until a restart)
 - `Crawl-delay` parsed and used as `base_delay_ms` at priority level 3
 
 ### Overrides
@@ -265,6 +270,9 @@ GET  /status                        proxy to gRPC server :9003/status
 ---
 
 ## React UI
+
+> **2026-12-10:** management moves to the scrape-job-manager UI (Rate limits: sites, buckets, defaults,
+> robots.txt); this UI is retired once that has parity. One UI per system.
 
 Four pages accessed via top nav:
 

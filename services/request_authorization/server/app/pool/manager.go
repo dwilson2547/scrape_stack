@@ -23,6 +23,12 @@ type Manager struct {
 	inst           *metrics.Instruments
 	globalConfig   db.GlobalConfig
 	reloadInterval time.Duration
+
+	// initDomain runs for at most one domain at a time per domain (a first request and a reload can both
+	// ask for it); fetchRobots is robots.Fetch, swapped in tests.
+	initMu      sync.Mutex
+	initRunning map[string]bool
+	fetchRobots func(domain string) (robots.Result, error)
 }
 
 func NewManager(dbClient *db.Client, inst *metrics.Instruments) (*Manager, error) {
@@ -35,10 +41,37 @@ func NewManager(dbClient *db.Client, inst *metrics.Instruments) (*Manager, error
 		dbClient:       dbClient,
 		inst:           inst,
 		globalConfig:   cfg,
-		reloadInterval: time.Duration(cfg.ConfigReloadIntervalSeconds) * time.Second,
+		reloadInterval: reloadIntervalOf(cfg),
+		initRunning:    make(map[string]bool),
+		fetchRobots:    robots.Fetch,
 	}
 	go m.reloadLoop()
 	return m, nil
+}
+
+// reloadIntervalOf is config_reload_interval_seconds, kept within 1 s..1 h (a ticker can't take 0).
+func reloadIntervalOf(cfg db.GlobalConfig) time.Duration {
+	s := cfg.ConfigReloadIntervalSeconds
+	if s < 1 {
+		s = 30
+	}
+	if s > 3600 {
+		s = 3600
+	}
+	return time.Duration(s) * time.Second
+}
+
+// robotsDue says whether a live site's robots.txt should be fetched again: never fetched (no row), or its
+// re-check time has passed or was cleared (the management API's "refresh" clears it). An overridden row is
+// never re-fetched: a fetch doesn't overwrite it anyway.
+func robotsDue(r *db.RobotsTxtRow, nowMs int64) bool {
+	if r == nil {
+		return true
+	}
+	if r.IsOverridden {
+		return false
+	}
+	return !r.ExpiresAtUnixMs.Valid || r.ExpiresAtUnixMs.Value <= nowMs
 }
 
 func (m *Manager) Acquire(ctx context.Context, clientID, domain string, reqID int64) (*pb.PermitGrant, error) {
@@ -96,8 +129,26 @@ func (m *Manager) getOrCreate(domain string) *Pool {
 	cfg := m.resolve(m.globalConfig, domain).Config() // m.mu held for writing
 	p := NewPool(domain, cfg)
 	m.pools[domain] = p
-	go m.initDomain(domain)
+	m.startInit(domain)
 	return p
+}
+
+// startInit runs initDomain in the background unless it is already running for this domain.
+func (m *Manager) startInit(domain string) {
+	m.initMu.Lock()
+	defer m.initMu.Unlock()
+	if m.initRunning[domain] {
+		return
+	}
+	m.initRunning[domain] = true
+	go func() {
+		defer func() {
+			m.initMu.Lock()
+			delete(m.initRunning, domain)
+			m.initMu.Unlock()
+		}()
+		m.initDomain(domain)
+	}()
 }
 
 // resolve reads the domain's rows and applies Resolve with the given global config, for a pool. It takes no
@@ -137,7 +188,8 @@ func (m *Manager) AllResolved() ([]Resolved, error) {
 	return out, nil
 }
 
-// initDomain inserts the domain row and performs an async robots.txt fetch.
+// initDomain inserts the domain row (if missing) and fetches robots.txt. It runs on a domain's first
+// request and again from reload when the row was removed or robots.txt is due (startInit).
 func (m *Manager) initDomain(domain string) {
 	if err := m.dbClient.UpsertDomain(domain); err != nil {
 		log.Printf("upsert domain %s: %v", domain, err)
@@ -148,7 +200,7 @@ func (m *Manager) initDomain(domain string) {
 	retryHours := m.globalConfig.RobotsTxtRetryHours
 	m.mu.RUnlock()
 
-	result, err := robots.Fetch(domain)
+	result, err := m.fetchRobots(domain)
 	if err != nil {
 		log.Printf("robots.txt fetch %s: %v", domain, err)
 		_ = m.dbClient.UpsertRobotsTxtNotFound(domain, retryHours)
@@ -170,17 +222,35 @@ func (m *Manager) initDomain(domain string) {
 }
 
 func (m *Manager) reloadLoop() {
-	ticker := time.NewTicker(m.reloadInterval)
+	interval := m.reloadInterval
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for range ticker.C {
 		if err := m.reload(); err != nil {
 			log.Printf("config reload: %v", err)
 		}
+		// a changed config_reload_interval_seconds applies from the next tick, not the next restart
+		m.mu.RLock()
+		next := reloadIntervalOf(m.globalConfig)
+		m.mu.RUnlock()
+		if next != interval {
+			log.Printf("config reload interval %s -> %s", interval, next)
+			interval = next
+			ticker.Reset(interval)
+		}
 	}
 }
 
+// reload re-reads the global config and every domain's rows (one query) and applies them to the live
+// pools. A database error leaves every pool on the limit it has. For a live site it also puts back a row
+// that was removed while in use (otherwise the site would run on the defaults, ignoring robots.txt, until
+// a restart) and re-fetches robots.txt when it is due (robotsDue): both through startInit.
 func (m *Manager) reload() error {
 	cfg, err := m.dbClient.GetGlobalConfig()
+	if err != nil {
+		return err
+	}
+	rows, err := m.dbClient.ListDomainLimitRows()
 	if err != nil {
 		return err
 	}
@@ -192,8 +262,22 @@ func (m *Manager) reload() error {
 	}
 	m.mu.Unlock()
 
+	byName := make(map[string]*db.DomainLimitRows, len(rows))
+	for i := range rows {
+		byName[rows[i].Domain.Name] = &rows[i]
+	}
+	now := time.Now().UnixMilli()
 	for domain, p := range pools {
-		p.UpdateConfig(m.resolve(cfg, domain).Config())
+		r, ok := byName[domain]
+		if !ok {
+			p.UpdateConfig(Resolve(domain, cfg, nil, nil, nil).Config())
+			m.startInit(domain)
+			continue
+		}
+		p.UpdateConfig(Resolve(domain, cfg, &r.Domain, r.Bucket, r.Robots).Config())
+		if robotsDue(r.Robots, now) {
+			m.startInit(domain)
+		}
 	}
 	return nil
 }
