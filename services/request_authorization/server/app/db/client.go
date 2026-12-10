@@ -128,6 +128,24 @@ func (c *Client) GetDomainWithBucket(name string) (*DomainRow, *BucketRow, error
 	return &d, bucket, nil
 }
 
+// ListDomainNames returns every domain in the database, sorted.
+func (c *Client) ListDomainNames() ([]string, error) {
+	rows, err := c.db.Query(`SELECT name FROM domains ORDER BY name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		out = append(out, name)
+	}
+	return out, rows.Err()
+}
+
 func (c *Client) UpsertDomain(name string) error {
 	_, err := c.db.Exec(`INSERT INTO domains (name) VALUES ($1) ON CONFLICT DO NOTHING`, name)
 	return err

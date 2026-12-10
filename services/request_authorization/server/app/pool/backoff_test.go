@@ -53,3 +53,11 @@ func TestBackoffState_429ResetsConsecutive2xx(t *testing.T) {
 	b.Record(429) // resets consecutive2xx, bumps to 9000
 	assert.Equal(t, int64(9000), b.CurrentDelayMs())
 }
+
+func TestBackoff_429NeverDropsBelowABaseAboveTheCap(t *testing.T) {
+	b := newBackoffState(600000, 60000, 3.0, 10) // robots.txt asks 10 min; max backoff 1 min
+	b.Record(429)
+	if got := b.CurrentDelayMs(); got != 600000 {
+		t.Fatalf("delay after 429 = %d, want the 600000 base (a 429 must never speed a site up)", got)
+	}
+}

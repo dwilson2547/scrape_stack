@@ -5,8 +5,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
 	pb "github.com/dwilson/request-auth/proto"
+	"github.com/google/uuid"
 )
 
 // Config holds the resolved rate-limit settings for one domain.
@@ -176,6 +176,7 @@ func (p *Pool) Status() PoolStatus {
 		Active:               len(p.held),
 		Queued:               len(p.waiters),
 		InBackoff:            p.backoffCount,
+		BaseDelayMs:          p.config.BaseDelayMs,
 		CurrentDelayMs:       p.backoff.CurrentDelayMs(),
 		ConsecutiveSuccesses: p.backoff.ConsecutiveSuccesses(),
 	}
@@ -208,11 +209,14 @@ func (p *Pool) removeWaiter(w *waiter) {
 }
 
 type PoolStatus struct {
-	Domain               string `json:"domain"`
-	PoolSize             int    `json:"pool_size"`
-	Active               int    `json:"active"`
-	Queued               int    `json:"queued"`
-	InBackoff            int    `json:"in_backoff"`
-	CurrentDelayMs       int64  `json:"current_delay_ms"`
-	ConsecutiveSuccesses int    `json:"consecutive_successes"`
+	Domain    string `json:"domain"`
+	PoolSize  int    `json:"pool_size"`
+	Active    int    `json:"active"`
+	Queued    int    `json:"queued"`
+	InBackoff int    `json:"in_backoff"`
+	// BaseDelayMs is the delay the pool runs under now (config reloads every reload interval), so a
+	// caller can tell when a changed setting has reached it; CurrentDelayMs adds any 429 backoff.
+	BaseDelayMs          int64 `json:"base_delay_ms"`
+	CurrentDelayMs       int64 `json:"current_delay_ms"`
+	ConsecutiveSuccesses int   `json:"consecutive_successes"`
 }
