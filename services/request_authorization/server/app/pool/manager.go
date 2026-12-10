@@ -100,14 +100,16 @@ func (m *Manager) getOrCreate(domain string) *Pool {
 	return p
 }
 
-// resolve reads the domain's rows and applies Resolve with the given global config. It takes no lock:
-// getOrCreate calls it while holding m.mu for writing (sync.RWMutex is not reentrant, so taking the read
-// lock here deadlocked the first permit request for every new domain), and each caller passes the global
-// config it read under its own lock. A database error gives the defaults, as before.
+// resolve reads the domain's rows and applies Resolve with the given global config, for a pool. It takes no
+// lock: getOrCreate calls it while holding m.mu for writing (sync.RWMutex is not reentrant, so taking the
+// read lock here deadlocked the first permit request for every new domain), and each caller passes the
+// global config it read under its own lock. As before: a domain not in the database yet (every first
+// request: initDomain inserts it afterwards) or a database error gives the defaults without reading
+// robots.txt, which only applies to a known domain, and a robots.txt read error is ignored.
 func (m *Manager) resolve(global db.GlobalConfig, domain string) Resolved {
 	domRow, bucketRow, err := m.dbClient.GetDomainWithBucket(domain)
-	if err != nil {
-		domRow, bucketRow = nil, nil
+	if err != nil || domRow == nil {
+		return Resolve(domain, global, nil, nil, nil)
 	}
 	robots, err := m.dbClient.GetRobotsTxt(domain)
 	if err != nil {
@@ -117,18 +119,20 @@ func (m *Manager) resolve(global db.GlobalConfig, domain string) Resolved {
 }
 
 // AllResolved reports the limit every domain in the database runs under (or would, once requested), sorted
-// by domain: the management UI's view of the configuration, including domains with no live pool.
+// by domain: the management UI's view of the configuration, including domains with no live pool. Unlike a
+// pool, it fails on a database error rather than report the defaults as a domain's limit.
 func (m *Manager) AllResolved() ([]Resolved, error) {
-	names, err := m.dbClient.ListDomainNames()
+	rows, err := m.dbClient.ListDomainLimitRows()
 	if err != nil {
 		return nil, err
 	}
 	m.mu.RLock()
 	global := m.globalConfig
 	m.mu.RUnlock()
-	out := make([]Resolved, 0, len(names))
-	for _, name := range names {
-		out = append(out, m.resolve(global, name))
+	out := make([]Resolved, 0, len(rows))
+	for i := range rows {
+		r := &rows[i]
+		out = append(out, Resolve(r.Domain.Name, global, &r.Domain, r.Bucket, r.Robots))
 	}
 	return out, nil
 }

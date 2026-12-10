@@ -2,6 +2,7 @@ package status
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 
 	"github.com/dwilson/request-auth/pool"
@@ -24,7 +25,8 @@ func ResolvedHandler(manager *pool.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		domains, err := manager.AllResolved()
 		if err != nil {
-			http.Error(w, "database: "+err.Error(), http.StatusServiceUnavailable)
+			log.Printf("resolved: %v", err)
+			http.Error(w, "limits unavailable: database error (see the server log)", http.StatusServiceUnavailable)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")

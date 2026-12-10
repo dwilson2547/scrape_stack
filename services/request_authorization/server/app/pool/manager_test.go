@@ -2,6 +2,7 @@ package pool
 
 import (
 	"context"
+	"database/sql"
 	"os"
 	"testing"
 	"time"
@@ -67,4 +68,51 @@ func TestManager_FirstPermitForANewDomainIsGranted(t *testing.T) {
 		return false
 	}, 3*time.Second, 50*time.Millisecond, "the new domain reaches /resolved")
 	require.NoError(t, m.reload(), "reload resolves every live pool again")
+}
+
+// /resolved reads every domain with one joined query; a pool reads its domain with two. Both must give the
+// same answer for every source of a delay, or the UI explains a limit the server isn't applying.
+func TestManager_AllResolvedMatchesThePoolPath(t *testing.T) {
+	m := testManager(t)
+	raw, err := sql.Open("postgres", os.Getenv("REQUEST_AUTH_TEST_DATABASE_URL"))
+	require.NoError(t, err)
+	defer raw.Close()
+	sfx := time.Now().Format("150405.000000")
+	exec := func(q string, args ...any) {
+		t.Helper()
+		_, err := raw.Exec(q, args...)
+		require.NoError(t, err)
+	}
+	exec(`INSERT INTO buckets (name, pool_size, base_delay_ms) VALUES ($1, 8, 200)`, "cdn-"+sfx)
+	names := map[string]string{
+		"bucket": "in-bucket-" + sfx + ".invalid", "domain": "own-delay-" + sfx + ".invalid",
+		"robots": "robots-" + sfx + ".invalid", "robots_override": "override-" + sfx + ".invalid",
+		"default": "plain-" + sfx + ".invalid",
+	}
+	for _, n := range names {
+		exec(`INSERT INTO domains (name) VALUES ($1)`, n)
+	}
+	exec(`UPDATE domains SET bucket_id = (SELECT id FROM buckets WHERE name = $1) WHERE name = $2`, "cdn-"+sfx, names["bucket"])
+	exec(`UPDATE domains SET base_delay_ms = 2000, max_delay_ms = 90000 WHERE name = $1`, names["domain"])
+	require.NoError(t, m.dbClient.UpsertRobotsTxtSuccess(names["robots"], 10000, 24))
+	require.NoError(t, m.dbClient.UpsertRobotsTxtSuccess(names["robots_override"], 10000, 24))
+	exec(`UPDATE robots_txt_cache SET is_overridden = 1, override_delay_ms = 3000, original_crawl_delay_ms = 10000 WHERE domain = $1`, names["robots_override"])
+	require.NoError(t, m.dbClient.UpsertRobotsTxtSuccess(names["bucket"], 10000, 24)) // ignored inside a bucket
+
+	all, err := m.AllResolved()
+	require.NoError(t, err)
+	byName := map[string]Resolved{}
+	for _, r := range all {
+		byName[r.Domain] = r
+	}
+	for source, name := range names {
+		got, ok := byName[name]
+		require.True(t, ok, name)
+		assert.Equal(t, source, got.DelaySource, name)
+		assert.Equal(t, m.resolve(m.globalConfig, name), got, "joined query and pool path agree for %s", name)
+	}
+	assert.Equal(t, int64(200), byName[names["bucket"]].BaseDelayMs)
+	assert.Equal(t, 8, byName[names["bucket"]].PoolSize)
+	assert.Equal(t, int64(3000), byName[names["robots_override"]].BaseDelayMs)
+	assert.Equal(t, int64(10000), byName[names["robots"]].BaseDelayMs)
 }
