@@ -98,7 +98,7 @@ func TestManager_AllResolvedMatchesThePoolPath(t *testing.T) {
 	exec(`UPDATE domains SET base_delay_ms = 2000, max_delay_ms = 90000 WHERE name = $1`, names["domain"])
 	require.NoError(t, m.dbClient.UpsertRobotsTxtSuccess(names["robots"], 10000, 24))
 	require.NoError(t, m.dbClient.UpsertRobotsTxtSuccess(names["robots_override"], 10000, 24))
-	exec(`UPDATE robots_txt_cache SET is_overridden = 1, override_delay_ms = 3000, original_crawl_delay_ms = 10000 WHERE domain = $1`, names["robots_override"])
+	exec(`UPDATE robots_txt_cache SET is_overridden = '1', override_delay_ms = 3000, original_crawl_delay_ms = 10000 WHERE domain = $1`, names["robots_override"])
 	require.NoError(t, m.dbClient.UpsertRobotsTxtSuccess(names["bucket"], 10000, 24)) // ignored inside a bucket
 
 	all, err := m.AllResolved()
@@ -196,7 +196,7 @@ func TestManager_ReloadRefetchesRobotsTxtWhenDue(t *testing.T) {
 	m.waitInit(t, domain)
 	assert.Equal(t, int64(9000), m.resolve(m.globalConfig, domain).BaseDelayMs, "and the pool runs on it")
 
-	_, err = raw.Exec(`UPDATE robots_txt_cache SET is_overridden = 1, override_delay_ms = 3000, expires_at = NULL WHERE domain = $1`, domain)
+	_, err = raw.Exec(`UPDATE robots_txt_cache SET is_overridden = '1', override_delay_ms = 3000, expires_at = NULL WHERE domain = $1`, domain)
 	require.NoError(t, err)
 	require.NoError(t, m.reload())
 	m.waitInit(t, domain)
