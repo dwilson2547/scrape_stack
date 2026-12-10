@@ -30,8 +30,14 @@ func (b *BackoffState) Record(statusCode int32) {
 	if statusCode == 429 {
 		b.consecutive2xx = 0
 		next := int64(float64(b.currentDelayMs) * b.multiplier)
-		if next > b.maxDelayMs {
-			next = b.maxDelayMs
+		// The cap never undercuts the base: a robots.txt Crawl-delay above max_delay_ms (600 s against the
+		// default 60 s) used to drop to the cap on a 429, so being told to slow down sped the site up.
+		ceiling := b.maxDelayMs
+		if b.baseDelayMs > ceiling {
+			ceiling = b.baseDelayMs
+		}
+		if next > ceiling {
+			next = ceiling
 		}
 		b.currentDelayMs = next
 		return

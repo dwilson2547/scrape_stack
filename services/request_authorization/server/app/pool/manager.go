@@ -100,74 +100,39 @@ func (m *Manager) getOrCreate(domain string) *Pool {
 	return p
 }
 
-// resolveConfig builds a Config for domain using the priority chain:
-// domain override → bucket → robots.txt crawl-delay → global default.
+// resolveConfig builds a Config for domain using the priority chain in Resolve.
 func (m *Manager) resolveConfig(domain string) Config {
+	return m.resolve(domain).Config()
+}
+
+// resolve reads the domain's rows and applies Resolve. A database error gives the defaults, as before.
+func (m *Manager) resolve(domain string) Resolved {
+	m.mu.RLock()
 	global := m.globalConfig
-	base := Config{
-		PoolSize:          int(global.DefaultPoolSize),
-		BaseDelayMs:       global.DefaultBaseDelayMs,
-		BackoffMultiplier: global.DefaultBackoffMultiplier,
-		MaxDelayMs:        global.DefaultMaxDelayMs,
-		RecoveryThreshold: int(global.DefaultRecoveryThreshold),
-	}
-
+	m.mu.RUnlock()
 	domRow, bucketRow, err := m.dbClient.GetDomainWithBucket(domain)
-	if err != nil || domRow == nil {
-		return base
+	if err != nil {
+		domRow, bucketRow = nil, nil
 	}
-
-	// Start from bucket if present, then layer domain overrides
-	if bucketRow != nil {
-		if bucketRow.PoolSize.Valid {
-			base.PoolSize = int(bucketRow.PoolSize.Value)
-		}
-		if bucketRow.BaseDelayMs.Valid {
-			base.BaseDelayMs = bucketRow.BaseDelayMs.Value
-		}
-		if bucketRow.BackoffMultiplier.Valid {
-			base.BackoffMultiplier = bucketRow.BackoffMultiplier.Value
-		}
-		if bucketRow.MaxDelayMs.Valid {
-			base.MaxDelayMs = bucketRow.MaxDelayMs.Value
-		}
-		if bucketRow.RecoveryThreshold.Valid {
-			base.RecoveryThreshold = int(bucketRow.RecoveryThreshold.Value)
-		}
-	}
-
-	// Apply robots.txt crawl-delay as base_delay_ms if no explicit override. A robots.txt without a
-	// Crawl-delay is stored as 0, which must fall back to the default rather than mean "no delay".
 	robots, err := m.dbClient.GetRobotsTxt(domain)
-	if err == nil && robots != nil && !robots.IsOverridden && robots.CrawlDelayMs.Valid && robots.CrawlDelayMs.Value > 0 {
-		if !domRow.BaseDelayMs.Valid && !domRow.BucketID.Valid {
-			base.BaseDelayMs = robots.CrawlDelayMs.Value
-		}
+	if err != nil {
+		robots = nil
 	}
-	if err == nil && robots != nil && robots.IsOverridden && robots.OverrideDelayMs.Valid {
-		if !domRow.BaseDelayMs.Valid && !domRow.BucketID.Valid {
-			base.BaseDelayMs = robots.OverrideDelayMs.Value
-		}
-	}
+	return Resolve(domain, global, domRow, bucketRow, robots)
+}
 
-	// Domain-specific overrides win over everything
-	if domRow.PoolSize.Valid {
-		base.PoolSize = int(domRow.PoolSize.Value)
+// AllResolved reports the limit every domain in the database runs under (or would, once requested), sorted
+// by domain: the management UI's view of the configuration, including domains with no live pool.
+func (m *Manager) AllResolved() ([]Resolved, error) {
+	names, err := m.dbClient.ListDomainNames()
+	if err != nil {
+		return nil, err
 	}
-	if domRow.BaseDelayMs.Valid {
-		base.BaseDelayMs = domRow.BaseDelayMs.Value
+	out := make([]Resolved, 0, len(names))
+	for _, name := range names {
+		out = append(out, m.resolve(name))
 	}
-	if domRow.BackoffMultiplier.Valid {
-		base.BackoffMultiplier = domRow.BackoffMultiplier.Value
-	}
-	if domRow.MaxDelayMs.Valid {
-		base.MaxDelayMs = domRow.MaxDelayMs.Value
-	}
-	if domRow.RecoveryThreshold.Valid {
-		base.RecoveryThreshold = int(domRow.RecoveryThreshold.Value)
-	}
-
-	return base
+	return out, nil
 }
 
 // initDomain inserts the domain row and performs an async robots.txt fetch.

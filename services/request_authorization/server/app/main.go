@@ -82,6 +82,7 @@ func main() {
 	// HTTP status server
 	mux := http.NewServeMux()
 	mux.HandleFunc("/status", status.Handler(manager))
+	mux.HandleFunc("/resolved", status.ResolvedHandler(manager))
 	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprintln(w, `{"status":"ok"}`)
 	})

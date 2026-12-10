@@ -31,6 +31,10 @@ OTel export → OTLP gRPC :4317 (external stack, configurable via OTEL_EXPORTER_
 - `9001` — FastAPI management API
 - `9002` — React UI
 - `9003` — gRPC server HTTP `/status` (live pool state for UI)
+- `9003` — `/resolved` (2026-12-10): the limit every domain in the database runs under, with `delay_source`
+  (`domain` / `robots_override` / `robots` / `bucket` / `default`), the bucket, and what robots.txt asks
+  (`robots_delay_ms`) even when something else wins. Same `Resolve` function the pools use. `/status` pools
+  also carry `base_delay_ms`, the delay the live pool runs under, so a caller can see a change land.
 
 The gRPC server and FastAPI both access SQLite directly. The API is management-only; it is never in the hot path for permit issuance.
 
@@ -220,6 +224,9 @@ All metrics emitted via OTel Go SDK, exported via OTLP to `OTEL_EXPORTER_OTLP_EN
 | `permit.backoff_duration_ms` | Histogram | `domain` |
 | `response.status_total` | Counter | `domain`, `status_code` |
 | `robots_txt.fetch_total` | Counter | `domain`, `result` (ok/fail/notfound) |
+
+A 429 multiplies the delay by `backoff_multiplier` up to `max_delay_ms`, but never below the domain's base
+delay (2026-12-10: a 600 s robots.txt Crawl-delay used to drop to the 60 s cap on a 429).
 
 The `/status` endpoint on `:9003` returns a JSON snapshot of current in-memory pool state (active, queued, current_delay_ms, 429 counts per domain). Used by the UI via the management API proxy — separate from the OTel pipeline.
 
