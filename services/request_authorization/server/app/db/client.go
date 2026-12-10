@@ -128,20 +128,71 @@ func (c *Client) GetDomainWithBucket(name string) (*DomainRow, *BucketRow, error
 	return &d, bucket, nil
 }
 
-// ListDomainNames returns every domain in the database, sorted.
-func (c *Client) ListDomainNames() ([]string, error) {
-	rows, err := c.db.Query(`SELECT name FROM domains ORDER BY name`)
+// DomainLimitRows is one domain's rows as the limit resolution reads them: the domain, its bucket (nil when
+// it has none) and its robots.txt cache row (nil when not fetched yet).
+type DomainLimitRows struct {
+	Domain DomainRow
+	Bucket *BucketRow
+	Robots *RobotsTxtRow
+}
+
+// ListDomainLimitRows returns every domain with its bucket and robots.txt rows, sorted by name, in one query
+// (the status endpoint resolves them all on each request).
+func (c *Client) ListDomainLimitRows() ([]DomainLimitRows, error) {
+	rows, err := c.db.Query(`
+		SELECT d.id, d.name,
+		       d.bucket_id, d.pool_size, d.base_delay_ms, d.backoff_multiplier, d.max_delay_ms, d.recovery_threshold,
+		       b.id, b.name, b.pool_size, b.base_delay_ms, b.backoff_multiplier, b.max_delay_ms, b.recovery_threshold,
+		       r.domain, r.crawl_delay_ms,
+		       EXTRACT(EPOCH FROM r.expires_at)::BIGINT * 1000,
+		       EXTRACT(EPOCH FROM r.checked_at)::BIGINT * 1000,
+		       r.is_overridden, r.override_delay_ms, r.original_crawl_delay_ms
+		FROM domains d
+		LEFT JOIN buckets b ON d.bucket_id = b.id
+		LEFT JOIN robots_txt_cache r ON r.domain = d.name
+		ORDER BY d.name`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []string
+	ni := func(v sql.NullInt64) NullInt64 { return NullInt64{Value: v.Int64, Valid: v.Valid} }
+	nf := func(v sql.NullFloat64) NullFloat64 { return NullFloat64{Value: v.Float64, Valid: v.Valid} }
+	var out []DomainLimitRows
 	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
+		var d DomainRow
+		var dBucketID, dPoolSize, dBaseDelay, dMaxDelay, dRecovery sql.NullInt64
+		var dMultiplier sql.NullFloat64
+		var bID, bPoolSize, bBaseDelay, bMaxDelay, bRecovery sql.NullInt64
+		var bName sql.NullString
+		var bMultiplier sql.NullFloat64
+		var rDomain sql.NullString
+		var rCrawl, rExpires, rChecked, rOverridden, rOverride, rOrig sql.NullInt64
+		if err := rows.Scan(
+			&d.ID, &d.Name,
+			&dBucketID, &dPoolSize, &dBaseDelay, &dMultiplier, &dMaxDelay, &dRecovery,
+			&bID, &bName, &bPoolSize, &bBaseDelay, &bMultiplier, &bMaxDelay, &bRecovery,
+			&rDomain, &rCrawl, &rExpires, &rChecked, &rOverridden, &rOverride, &rOrig,
+		); err != nil {
 			return nil, err
 		}
-		out = append(out, name)
+		d.BucketID, d.PoolSize, d.BaseDelayMs = ni(dBucketID), ni(dPoolSize), ni(dBaseDelay)
+		d.BackoffMultiplier, d.MaxDelayMs, d.RecoveryThreshold = nf(dMultiplier), ni(dMaxDelay), ni(dRecovery)
+		row := DomainLimitRows{Domain: d}
+		if bID.Valid {
+			row.Bucket = &BucketRow{
+				ID: bID.Int64, Name: bName.String,
+				PoolSize: ni(bPoolSize), BaseDelayMs: ni(bBaseDelay), BackoffMultiplier: nf(bMultiplier),
+				MaxDelayMs: ni(bMaxDelay), RecoveryThreshold: ni(bRecovery),
+			}
+		}
+		if rDomain.Valid {
+			row.Robots = &RobotsTxtRow{
+				Domain: rDomain.String, CrawlDelayMs: ni(rCrawl), ExpiresAtUnixMs: ni(rExpires),
+				CheckedAtUnixMs: ni(rChecked), IsOverridden: rOverridden.Valid && rOverridden.Int64 != 0,
+				OverrideDelayMs: ni(rOverride), OrigCrawlDelayMs: ni(rOrig),
+			}
+		}
+		out = append(out, row)
 	}
 	return out, rows.Err()
 }
