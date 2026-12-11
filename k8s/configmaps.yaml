@@ -75,27 +75,3 @@ data:
     server:
       host: 0.0.0.0
       port: 8020
----
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: request-auth-ui-nginx-conf
-  namespace: scrape-stack
-data:
-  # Dropped the Docker-specific 127.0.0.11 resolver; CoreDNS handles
-  # service discovery stably in k8s so the dynamic resolver trick isn't needed.
-  default.conf: |
-    server {
-        listen 80;
-
-        location /api/ {
-            proxy_pass http://request-auth-api:8000;
-            proxy_set_header Host $host;
-            proxy_set_header X-Real-IP $remote_addr;
-        }
-
-        location / {
-            root /usr/share/nginx/html;
-            try_files $uri $uri/ /index.html;
-        }
-    }

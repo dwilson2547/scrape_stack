@@ -12,7 +12,6 @@ Unified docker-compose stack that brings up the full web scraping service suite 
 | vidcache | 8020 | Video dedup cache |
 | request-auth-server | 9000 (gRPC), 9003 (HTTP) | Rate-limit permit server |
 | request-auth-api | 9001 | Management REST API |
-| request-auth-ui | 9002 | Management UI |
 | postgres | 5433 (host) | Shared Postgres 16 (mapped to 5433 to avoid host conflicts) |
 | browserless | 4000 | Headless Chrome for webcache `/render` |
 

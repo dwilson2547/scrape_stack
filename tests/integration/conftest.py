@@ -7,7 +7,8 @@ Set environment variables to override the default ingress hostnames:
   VIDCACHE_URL       http://vidcache.scrapestack.local
   FILECACHE_URL      http://filecache.scrapestack.local
   REQUEST_AUTH_GRPC  request-auth-server.scrapestack.local:9000
-  REQUEST_AUTH_API   http://auth.scrapestack.local
+  REQUEST_AUTH_API   http://localhost:8000  (the management API has no ingress:
+                     kubectl -n scrape-stack port-forward svc/request-auth-api 8000:8000)
 """
 
 import base64
@@ -24,7 +25,7 @@ IMGCACHE_URL = os.getenv("IMGCACHE_URL", "http://imgcache.scrapestack.local")
 VIDCACHE_URL = os.getenv("VIDCACHE_URL", "http://vidcache.scrapestack.local")
 FILECACHE_URL = os.getenv("FILECACHE_URL", "http://filecache.scrapestack.local")
 REQUEST_AUTH_GRPC = os.getenv("REQUEST_AUTH_GRPC", "request-auth-server.scrapestack.local:9000")
-REQUEST_AUTH_API = os.getenv("REQUEST_AUTH_API", "http://auth.scrapestack.local")
+REQUEST_AUTH_API = os.getenv("REQUEST_AUTH_API", "http://localhost:8000")
 
 # Unique prefix so parallel/repeated runs don't collide in the shared DB.
 RUN_ID = str(int(time.time()))

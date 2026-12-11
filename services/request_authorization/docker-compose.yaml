@@ -38,12 +38,3 @@ services:
       server:
         condition: service_healthy
     restart: unless-stopped
-
-  ui:
-    image: dwilson2547/request-auth-ui:latest
-    build: ./ui
-    ports:
-      - "9002:80"
-    depends_on:
-      - api
-    restart: unless-stopped

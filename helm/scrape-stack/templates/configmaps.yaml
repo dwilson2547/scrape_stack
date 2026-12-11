@@ -72,30 +72,6 @@ data:
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: request-auth-ui-nginx-conf
-  namespace: {{ include "scrape-stack.namespace" . }}
-  labels:
-    {{- include "scrape-stack.labels" . | nindent 4 }}
-data:
-  default.conf: |
-    server {
-        listen 80;
-
-        location /api/ {
-            proxy_pass http://request-auth-api:8000;
-            proxy_set_header Host $host;
-            proxy_set_header X-Real-IP $remote_addr;
-        }
-
-        location / {
-            root /usr/share/nginx/html;
-            try_files $uri $uri/ /index.html;
-        }
-    }
----
-apiVersion: v1
-kind: ConfigMap
-metadata:
   name: cache-browser-ui-env
   namespace: {{ include "scrape-stack.namespace" . }}
   labels:

@@ -2,7 +2,7 @@
 
 The gRPC server must be reachable at REQUEST_AUTH_GRPC (default:
 request-auth-server.scrapestack.local:9000).  The management API must be
-reachable at REQUEST_AUTH_API (default: http://auth.scrapestack.local).
+reachable at REQUEST_AUTH_API (default: http://localhost:8000, a port-forward to request-auth-api).
 
 A temporary test domain is created at the start of the module and torn down
 at the end, so the test is non-destructive to existing data.
