@@ -36,6 +36,23 @@ services:
 # ─────────────────────────────────────────────
 #  Request Authorization service (gRPC + API + UI)
 # ─────────────────────────────────────────────
+  # Applies request_auth's migrations (the only thing that creates or changes its tables), then exits.
+  request-auth-migrate:
+    image: dwilson2547/request-auth-api:latest
+    build:
+      context: ./services/request_authorization/api
+    command: ["python", "-m", "app.migrate"]
+    environment:
+      # User and password reach the driver as libpq's PGUSER/PGPASSWORD, not inside the URL.
+      DATABASE_URL: postgresql://postgres:5432/request_auth
+      PGUSER: ${POSTGRES_USER:-scrapestack}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    networks: [stack-net]
+
   request-auth-server:
     image: dwilson2547/request-auth-server:latest
     build:
@@ -52,8 +69,8 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
-      postgres:
-        condition: service_healthy
+      request-auth-migrate:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O- http://localhost:9003/health || exit 1"]
       interval: 5s
@@ -73,8 +90,8 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-scrapestack}:${POSTGRES_PASSWORD}@postgres:5432/request_auth
       GRPC_STATUS_URL: http://request-auth-server:9003/status
     depends_on:
-      postgres:
-        condition: service_healthy
+      request-auth-migrate:
+        condition: service_completed_successfully
       request-auth-server:
         condition: service_healthy
     restart: unless-stopped
