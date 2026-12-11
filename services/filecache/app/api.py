@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from . import metrics, request_auth, storage
 from .config import Config
-from .database import Base, get_db, get_engine, run_migrations
+from .database import get_db, get_engine
 from .ingest import IngestResult, run_ingest
 from .models import File, UrlMap
 
@@ -137,11 +137,8 @@ def create_app(config: Config) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         import os
-        engine = get_engine(
-            config.index.database_url or f"sqlite:///{config.index.db_path}"
-        )
-        run_migrations(engine)
-        Base.metadata.create_all(bind=engine)
+        # The tables come from the migrations (`python -m app.migrate`, the chart's migration job), not from here.
+        get_engine(config.index.database_url or f"sqlite:///{config.index.db_path}")
         storage.init_storage(config)
         metrics.init_metrics(
             service_name=os.environ.get("OTEL_SERVICE_NAME", "filecache"),

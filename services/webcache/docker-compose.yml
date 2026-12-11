@@ -1,4 +1,15 @@
 services:
+  # Creates or updates the SQLite database's tables (the service doesn't), then exits.
+  webcache-migrate:
+    image: dwilson2547/webcache:latest
+    build: .
+    command: ["python", "-m", "app.migrate"]
+    environment:
+      DATABASE_URL: sqlite:////data/webcache.db
+    volumes:
+      - ./data:/data
+    restart: "no"
+
   webcache:
     image: dwilson2547/webcache:latest
     build: .
@@ -17,7 +28,10 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
-      - browserless
+      webcache-migrate:
+        condition: service_completed_successfully
+      browserless:
+        condition: service_started
     restart: unless-stopped
 
   browserless:

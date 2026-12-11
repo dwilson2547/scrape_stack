@@ -1,19 +1,16 @@
 from __future__ import annotations
 
-import logging
 from pathlib import Path
 
-from sqlalchemy import create_engine, event, inspect, text
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
-
-log = logging.getLogger(__name__)
 
 _engine = None
 _SessionLocal = None
 
 
 class Base(DeclarativeBase):
-    pass
+    """The models' base. The tables themselves are defined by the migrations in migrations/."""
 
 
 def get_engine(database_url: str):
@@ -33,21 +30,12 @@ def get_engine(database_url: str):
 
         if is_sqlite:
             @event.listens_for(_engine, "connect")
-            def _set_pragma(conn, _):
-                conn.execute(text("PRAGMA foreign_keys = ON"))
+            def _set_pragma(dbapi_conn, _):
+                # The raw sqlite3 connection, which takes a plain SQL string.
+                dbapi_conn.execute("PRAGMA foreign_keys = ON")
 
         _SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=_engine)
     return _engine
-
-
-def run_migrations(engine) -> None:
-    inspector = inspect(engine)
-    if "files" in inspector.get_table_names():
-        cols = {c["name"] for c in inspector.get_columns("files")}
-        if "client_name" not in cols:
-            with engine.begin() as conn:
-                conn.execute(text("ALTER TABLE files ADD COLUMN client_name VARCHAR"))
-            log.info("Migration complete: added files.client_name")
 
 
 def get_db():

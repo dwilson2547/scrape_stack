@@ -19,7 +19,7 @@ from . import metrics, request_auth
 from . import storage as storage_module
 from .browse import create_browse_router
 from .config import Config
-from .database import Base, get_db, get_engine, run_migrations
+from .database import get_db, get_engine
 from .dedup import IngestResult, run_pipeline
 from .models import UrlMap, Video
 
@@ -133,11 +133,8 @@ def create_app(config: Config) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         import os
-        engine = get_engine(
-            config.index.database_url or f"sqlite:///{config.index.db_path}"
-        )
-        run_migrations(engine)
-        Base.metadata.create_all(bind=engine)
+        # The tables come from the migrations (`python -m app.migrate`, the chart's migration job), not from here.
+        get_engine(config.index.database_url or f"sqlite:///{config.index.db_path}")
         storage_module.init_storage(config)
         metrics.setup_metrics(service_name=os.environ.get("OTEL_SERVICE_NAME", "vidcache"))
         if config.request_auth.enabled:
