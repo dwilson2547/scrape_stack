@@ -100,29 +100,6 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: request-auth-ui
-  namespace: {{ include "scrape-stack.namespace" . }}
-  labels:
-    {{- include "scrape-stack.labels" . | nindent 4 }}
-spec:
-  ingressClassName: {{ .Values.ingress.className }}
-  rules:
-    {{- range $stackDomain := $stackDomains }}
-    - host: {{ include "scrape-stack.fqdn" (dict "prefix" $.Values.ingress.prefixes.authUi "domain" $stackDomain) }}
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: request-auth-ui
-                port:
-                  number: 80
-    {{- end }}
----
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
   name: cache-browser-ui
   namespace: {{ include "scrape-stack.namespace" . }}
   labels:

@@ -18,7 +18,6 @@ flowchart LR
     subgraph reqauth["Request Authorization"]
       ra_server[request-auth-server :9000 gRPC / :9003 HTTP]
       ra_api[request-auth-api :9001]
-      ra_ui[request-auth-ui :9002]
     end
 
     subgraph browser["Cache Browser"]
@@ -35,8 +34,7 @@ flowchart LR
   user --> filecache
   user --> vidcache
 
-  admin --> ra_ui
-  ra_ui --> ra_api
+  admin -->|scrape-job-manager UI| ra_api
   ra_api --> ra_server
   ra_server --> postgres
 

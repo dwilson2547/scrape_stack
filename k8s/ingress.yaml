@@ -74,26 +74,6 @@ spec:
                 port:
                   number: 8030
 ---
-# UI handles /api/ → request-auth-api internally via its nginx config
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: request-auth-ui
-  namespace: scrape-stack
-spec:
-  ingressClassName: nginx
-  rules:
-    - host: auth.scrapestack.local
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: request-auth-ui
-                port:
-                  number: 80
----
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:

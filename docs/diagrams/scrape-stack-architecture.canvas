@@ -79,7 +79,7 @@
     {
       "id": "ra-server",
       "type": "text",
-      "text": "## request-auth-server\n:9000 gRPC  ·  :9003 HTTP",
+      "text": "## request-auth-server\n:9000 gRPC  \u00b7  :9003 HTTP",
       "x": -710,
       "y": -220,
       "width": 380,
@@ -97,19 +97,9 @@
       "color": "3"
     },
     {
-      "id": "ra-ui",
-      "type": "text",
-      "text": "## request-auth-ui\n:9002",
-      "x": -710,
-      "y": 40,
-      "width": 380,
-      "height": 70,
-      "color": "3"
-    },
-    {
       "id": "postgres",
       "type": "text",
-      "text": "## PostgreSQL\n:5433 host  ·  :5432 internal",
+      "text": "## PostgreSQL\n:5433 host  \u00b7  :5432 internal",
       "x": -30,
       "y": -100,
       "width": 280,
@@ -119,7 +109,7 @@
     {
       "id": "browserless",
       "type": "text",
-      "text": "## browserless\n:4000 host  ·  :3000 internal",
+      "text": "## browserless\n:4000 host  \u00b7  :3000 internal",
       "x": -30,
       "y": 200,
       "width": 280,
@@ -167,7 +157,7 @@
     {
       "id": "otel",
       "type": "text",
-      "text": "## OTEL Collector\n:4317 gRPC  ·  :4318 HTTP",
+      "text": "## OTEL Collector\n:4317 gRPC  \u00b7  :4318 HTTP",
       "x": 460,
       "y": -220,
       "width": 300,
@@ -293,12 +283,6 @@
       "label": "SQL"
     },
     {
-      "id": "e-ra-ui-api",
-      "fromNode": "ra-ui",
-      "toNode": "ra-api",
-      "label": "REST/HTTP"
-    },
-    {
       "id": "e-ra-api-srv",
       "fromNode": "ra-api",
       "toNode": "ra-server",
@@ -307,8 +291,8 @@
     {
       "id": "e-admin-ra-ui",
       "fromNode": "admin",
-      "toNode": "ra-ui",
-      "label": "browser"
+      "toNode": "ra-api",
+      "label": "scrape-job-manager UI"
     },
     {
       "id": "e-admin-cb-ui",
