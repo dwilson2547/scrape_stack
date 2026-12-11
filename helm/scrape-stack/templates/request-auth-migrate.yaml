@@ -1,0 +1,47 @@
+{{- /*
+request_auth's migrations: the only thing that creates or changes its tables (neither the gRPC server nor
+the management API does). A Helm pre-install/pre-upgrade hook, which Argo CD runs as a PreSync hook: it
+completes before the server and API are updated, and a failure stops the sync. Idempotent, so running
+on every sync is harmless. Runs from the API image, which carries the migrations.
+*/ -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: request-auth-migrate
+  namespace: {{ include "scrape-stack.namespace" . }}
+  labels:
+    app: request-auth-migrate
+    {{- include "scrape-stack.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        app: request-auth-migrate
+        {{- include "scrape-stack.podLabels" . | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      containers:
+        - name: migrate
+          image: {{ .Values.images.requestAuthApi }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          command: ["python", "-m", "app.migrate"]
+          env:
+            # The login reaches the driver as libpq's PGUSER/PGPASSWORD; the URL names only the database.
+            - name: PGUSER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.postgres.existingSecret }}
+                  key: POSTGRES_USER
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.postgres.existingSecret }}
+                  key: POSTGRES_PASSWORD
+            - name: DATABASE_URL
+              value: "postgresql://{{ .Values.postgres.host }}:5432/request_auth"
