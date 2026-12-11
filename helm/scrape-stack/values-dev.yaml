@@ -12,11 +12,17 @@ postgres:
 
 imagePullPolicy: Always
 
-# Pinned in dev first, then on main once proven (2026-12-10): request-auth-server with /resolved for the
-# scrape-job-manager UI's Rate limits page. Helm merges this map into values.yaml's `images`.
+# Dev-first pins (README "Releases"): the first CI-built images (scrape-stack 05c4e7d), before main
+# pins them. Helm merges this map into values.yaml's `images`; drop each entry once main has it.
 images:
-  requestAuthServer: dwilson2547/request-auth-server:sha-b1bcbedd699f
-  requestAuthApi: dwilson2547/request-auth-api:sha-7adb0b5ddbd0
+  requestAuthServer: dwilson2547/request-auth-server:sha-05c4e7d118c9
+  requestAuthApi: dwilson2547/request-auth-api:sha-05c4e7d118c9
+  webcache: dwilson2547/webcache:sha-05c4e7d118c9
+  imgcache: dwilson2547/imgcache:sha-05c4e7d118c9
+  filecache: dwilson2547/filecache:sha-05c4e7d118c9
+  vidcache: dwilson2547/vidcache:sha-05c4e7d118c9
+  cacheBrowserApi: dwilson2547/cache-browser-api:sha-05c4e7d118c9
+  cacheBrowserUi: dwilson2547/cache-browser-ui:sha-05c4e7d118c9
 
 persistence:
   webcache:

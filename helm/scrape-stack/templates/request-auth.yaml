@@ -15,7 +15,7 @@ spec:
     metadata:
       labels:
         app: request-auth-server
-        {{- include "scrape-stack.labels" . | nindent 8 }}
+        {{- include "scrape-stack.podLabels" . | nindent 8 }}
     spec:
       automountServiceAccountToken: false
       containers:
@@ -120,7 +120,7 @@ spec:
     metadata:
       labels:
         app: request-auth-api
-        {{- include "scrape-stack.labels" . | nindent 8 }}
+        {{- include "scrape-stack.podLabels" . | nindent 8 }}
     spec:
       automountServiceAccountToken: false
       containers:
