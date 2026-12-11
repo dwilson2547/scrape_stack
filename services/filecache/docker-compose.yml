@@ -1,4 +1,16 @@
 services:
+  # Creates or updates the SQLite index's tables (the service doesn't), then exits.
+  filecache-migrate:
+    image: dwilson2547/filecache:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["python", "-m", "app.migrate", "--config", "config.yaml"]
+    volumes:
+      - ./data:/data
+      - ./docker-config.yaml:/app/config.yaml:ro
+    restart: "no"
+
   filecache:
     image: dwilson2547/filecache:latest
     build:
@@ -12,6 +24,9 @@ services:
     volumes:
       - ./data:/data
       - ./docker-config.yaml:/app/config.yaml:ro
+    depends_on:
+      filecache-migrate:
+        condition: service_completed_successfully
     extra_hosts:
       - "host.docker.internal:host-gateway"
     restart: unless-stopped

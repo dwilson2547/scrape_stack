@@ -100,6 +100,23 @@ services:
 # ─────────────────────────────────────────────
 #  Cache services
 # ─────────────────────────────────────────────
+  # Applies webcache's migrations (the only thing that creates or changes its tables), then exits.
+  webcache-migrate:
+    image: dwilson2547/webcache:latest
+    build:
+      context: ./services/webcache
+    command: ["python", "-m", "app.migrate"]
+    environment:
+      # User and password reach the driver as libpq's PGUSER/PGPASSWORD, not inside the URL.
+      DATABASE_URL: postgresql://postgres:5432/webcache
+      PGUSER: ${POSTGRES_USER:-scrapestack}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    networks: [stack-net]
+
   webcache:
     image: dwilson2547/webcache:latest
     build:
@@ -118,11 +135,28 @@ services:
     volumes:
       - ./data/webcache:/data/webcache
     depends_on:
-      postgres:
-        condition: service_healthy
+      webcache-migrate:
+        condition: service_completed_successfully
       request-auth-server:
         condition: service_healthy
     restart: unless-stopped
+    networks: [stack-net]
+
+  # Applies imgcache's migrations (the only thing that creates or changes its tables), then exits.
+  imgcache-migrate:
+    image: dwilson2547/imgcache:latest
+    build:
+      context: ./services/imgcache
+    command: ["python", "-m", "app.migrate"]
+    environment:
+      # User and password reach the driver as libpq's PGUSER/PGPASSWORD, not inside the URL.
+      DATABASE_URL: postgresql://postgres:5432/imgcache
+      PGUSER: ${POSTGRES_USER:-scrapestack}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
     networks: [stack-net]
 
   imgcache:
@@ -142,11 +176,28 @@ services:
       - ./data/imgcache:/data/imgcache
       - ./config/imgcache.yaml:/etc/imgcache/config.yaml:ro
     depends_on:
-      postgres:
-        condition: service_healthy
+      imgcache-migrate:
+        condition: service_completed_successfully
       request-auth-server:
         condition: service_healthy
     restart: unless-stopped
+    networks: [stack-net]
+
+  # Applies filecache's migrations (the only thing that creates or changes its tables), then exits.
+  filecache-migrate:
+    image: dwilson2547/filecache:latest
+    build:
+      context: ./services/filecache
+    command: ["python", "-m", "app.migrate"]
+    environment:
+      # User and password reach the driver as libpq's PGUSER/PGPASSWORD, not inside the URL.
+      DATABASE_URL: postgresql://postgres:5432/filecache
+      PGUSER: ${POSTGRES_USER:-scrapestack}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
     networks: [stack-net]
 
   filecache:
@@ -166,11 +217,28 @@ services:
       - ./data/filecache:/data/filecache
       - ./config/filecache.yaml:/app/config.yaml:ro
     depends_on:
-      postgres:
-        condition: service_healthy
+      filecache-migrate:
+        condition: service_completed_successfully
       request-auth-server:
         condition: service_healthy
     restart: unless-stopped
+    networks: [stack-net]
+
+  # Applies vidcache's migrations (the only thing that creates or changes its tables), then exits.
+  vidcache-migrate:
+    image: dwilson2547/vidcache:latest
+    build:
+      context: ./services/vidcache
+    command: ["python", "-m", "app.migrate"]
+    environment:
+      # User and password reach the driver as libpq's PGUSER/PGPASSWORD, not inside the URL.
+      DATABASE_URL: postgresql://postgres:5432/vidcache
+      PGUSER: ${POSTGRES_USER:-scrapestack}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
     networks: [stack-net]
 
   vidcache:
@@ -190,8 +258,8 @@ services:
       - ./data/vidcache:/data/vidcache
       - ./config/vidcache.yaml:/config/config.yaml:ro
     depends_on:
-      postgres:
-        condition: service_healthy
+      vidcache-migrate:
+        condition: service_completed_successfully
       request-auth-server:
         condition: service_healthy
     restart: unless-stopped

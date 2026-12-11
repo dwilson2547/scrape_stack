@@ -1,4 +1,16 @@
 services:
+  # Creates or updates the SQLite index's tables (the service doesn't), then exits.
+  vidcache-migrate:
+    image: dwilson2547/vidcache:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["python", "-m", "app.migrate", "--config", "/config/config.yaml"]
+    volumes:
+      - ./data:/data
+      - ./docker-config.yaml:/config/config.yaml:ro
+    restart: "no"
+
   vidcache:
     image: dwilson2547/vidcache:latest
     build:
@@ -17,6 +29,9 @@ services:
       - ./data:/data
       # Mount the config so you can edit it without rebuilding
       - ./docker-config.yaml:/config/config.yaml:ro
+    depends_on:
+      vidcache-migrate:
+        condition: service_completed_successfully
     extra_hosts:
       - "host.docker.internal:host-gateway"
     restart: unless-stopped
