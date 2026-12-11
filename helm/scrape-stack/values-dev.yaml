@@ -12,12 +12,6 @@ postgres:
 
 imagePullPolicy: Always
 
-# Dev-first pins (README "Releases"): request-auth with its tables owned by the migrations (scrape-stack
-# bff36ff). Helm merges this map into values.yaml's `images`; drop each entry once main has it.
-images:
-  requestAuthServer: dwilson2547/request-auth-server:sha-bff36ffd2672
-  requestAuthApi: dwilson2547/request-auth-api:sha-bff36ffd2672
-
 persistence:
   webcache:
     storageClassName: nfs-dataset
