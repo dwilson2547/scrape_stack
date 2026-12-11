@@ -34,8 +34,8 @@ def override_get_db():
 
 @pytest.fixture(autouse=True)
 def setup_db(monkeypatch):
-    # Redirect the app's engine to the in-memory test engine so the lifespan
-    # create_all call doesn't try to open /data/request_auth.db
+    # The route tests run on in-memory SQLite with tables straight from the models; the migrations
+    # themselves are tested against Postgres in test_migrations.py.
     monkeypatch.setattr(db_module, "engine", test_engine)
     Base.metadata.create_all(bind=test_engine)
     yield

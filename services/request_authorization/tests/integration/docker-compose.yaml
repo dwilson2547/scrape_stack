@@ -1,15 +1,25 @@
 services:
   postgres:
-    image: postgres:16
+    image: postgres:17
     environment:
       POSTGRES_USER: test
-      POSTGRES_PASSWORD: test
+      POSTGRES_HOST_AUTH_METHOD: trust  # a throwaway test database
       POSTGRES_DB: request_auth
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "test"]
       interval: 3s
       timeout: 2s
       retries: 10
+
+  migrate:
+    build:
+      context: ../../api
+    command: ["python", "-m", "app.migrate"]
+    environment:
+      DATABASE_URL: postgresql://test@postgres:5432/request_auth
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   server:
     build:
@@ -19,13 +29,13 @@ services:
       - "9000:9000"
       - "9003:9003"
     environment:
-      DATABASE_URL: postgresql://test:test@postgres:5432/request_auth?sslmode=disable
+      DATABASE_URL: postgresql://test@postgres:5432/request_auth?sslmode=disable
       GRPC_ADDR: :9000
       STATUS_ADDR: :9003
       ROBOTS_TXT_SCHEME: http
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD-SHELL", "nc -z localhost 9003 || exit 1"]
       interval: 3s
@@ -39,7 +49,7 @@ services:
     ports:
       - "9001:8000"
     environment:
-      DATABASE_URL: postgresql://test:test@postgres:5432/request_auth
+      DATABASE_URL: postgresql://test@postgres:5432/request_auth
       GRPC_STATUS_URL: http://server:9003/status
     depends_on:
       server:
@@ -47,7 +57,7 @@ services:
 
   http-test-service:
     build:
-      context: ../../../http-test-service
+      context: ../../../../tools/http-test-service
     ports:
       - "9004:9004"
     volumes:

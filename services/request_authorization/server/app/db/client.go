@@ -2,35 +2,25 @@ package db
 
 import (
 	"database/sql"
-	_ "embed"
-	"fmt"
 	"strconv"
 	"time"
 
 	_ "github.com/lib/pq"
 )
 
-//go:embed schema.sql
-var schemaSQL string
-
 type Client struct {
 	db *sql.DB
 }
 
+// New opens the request_auth database. The server never creates or alters tables: the migrations in
+// services/request_authorization/api/migrations own the schema and run before the server starts (the
+// chart's migration job, or the compose files' request-auth-migrate service).
 func New(dsn string) (*Client, error) {
 	db, err := sql.Open("postgres", dsn)
 	if err != nil {
 		return nil, err
 	}
-	if err := initSchema(db); err != nil {
-		return nil, fmt.Errorf("schema init: %w", err)
-	}
 	return &Client{db: db}, nil
-}
-
-func initSchema(db *sql.DB) error {
-	_, err := db.Exec(schemaSQL)
-	return err
 }
 
 func (c *Client) GetGlobalConfig() (GlobalConfig, error) {
@@ -146,7 +136,7 @@ func (c *Client) ListDomainLimitRows() ([]DomainLimitRows, error) {
 		       r.domain, r.crawl_delay_ms,
 		       EXTRACT(EPOCH FROM r.expires_at)::BIGINT * 1000,
 		       EXTRACT(EPOCH FROM r.checked_at)::BIGINT * 1000,
-		       r.is_overridden::int, r.override_delay_ms, r.original_crawl_delay_ms
+		       r.is_overridden, r.override_delay_ms, r.original_crawl_delay_ms
 		FROM domains d
 		LEFT JOIN buckets b ON d.bucket_id = b.id
 		LEFT JOIN robots_txt_cache r ON r.domain = d.name
@@ -166,7 +156,8 @@ func (c *Client) ListDomainLimitRows() ([]DomainLimitRows, error) {
 		var bName sql.NullString
 		var bMultiplier sql.NullFloat64
 		var rDomain sql.NullString
-		var rCrawl, rExpires, rChecked, rOverridden, rOverride, rOrig sql.NullInt64
+		var rCrawl, rExpires, rChecked, rOverride, rOrig sql.NullInt64
+		var rOverridden sql.NullBool
 		if err := rows.Scan(
 			&d.ID, &d.Name,
 			&dBucketID, &dPoolSize, &dBaseDelay, &dMultiplier, &dMaxDelay, &dRecovery,
@@ -188,7 +179,7 @@ func (c *Client) ListDomainLimitRows() ([]DomainLimitRows, error) {
 		if rDomain.Valid {
 			row.Robots = &RobotsTxtRow{
 				Domain: rDomain.String, CrawlDelayMs: ni(rCrawl), ExpiresAtUnixMs: ni(rExpires),
-				CheckedAtUnixMs: ni(rChecked), IsOverridden: rOverridden.Valid && rOverridden.Int64 != 0,
+				CheckedAtUnixMs: ni(rChecked), IsOverridden: rOverridden.Valid && rOverridden.Bool,
 				OverrideDelayMs: ni(rOverride), OrigCrawlDelayMs: ni(rOrig),
 			}
 		}
@@ -202,21 +193,17 @@ func (c *Client) UpsertDomain(name string) error {
 	return err
 }
 
-// robots_txt_cache.is_overridden is INTEGER where this server created the table (schema.sql) and BOOLEAN NOT
-// NULL with no default where the management API's create_all did. Every query reads and compares it as
-// is_overridden::int and inserts it as the untyped '0', which work on both; a bare "= 0" and an insert that
-// left it to the default both failed on the API's table, so no robots.txt was ever stored there.
 func (c *Client) GetRobotsTxt(domain string) (*RobotsTxtRow, error) {
 	row := c.db.QueryRow(`
 		SELECT domain, crawl_delay_ms,
 		       EXTRACT(EPOCH FROM expires_at)::BIGINT * 1000,
 		       EXTRACT(EPOCH FROM checked_at)::BIGINT * 1000,
-		       is_overridden::int, override_delay_ms, original_crawl_delay_ms
+		       is_overridden, override_delay_ms, original_crawl_delay_ms
 		FROM robots_txt_cache WHERE domain = $1`, domain)
 
 	var r RobotsTxtRow
 	var crawlDelay, expiresMs, checkedMs, overrideMs, origMs sql.NullInt64
-	var isOverridden int
+	var isOverridden bool
 
 	err := row.Scan(&r.Domain, &crawlDelay, &expiresMs, &checkedMs,
 		&isOverridden, &overrideMs, &origMs)
@@ -230,7 +217,7 @@ func (c *Client) GetRobotsTxt(domain string) (*RobotsTxtRow, error) {
 	r.CrawlDelayMs = NullInt64{Value: crawlDelay.Int64, Valid: crawlDelay.Valid}
 	r.ExpiresAtUnixMs = NullInt64{Value: expiresMs.Int64, Valid: expiresMs.Valid}
 	r.CheckedAtUnixMs = NullInt64{Value: checkedMs.Int64, Valid: checkedMs.Valid}
-	r.IsOverridden = isOverridden != 0
+	r.IsOverridden = isOverridden
 	r.OverrideDelayMs = NullInt64{Value: overrideMs.Int64, Valid: overrideMs.Valid}
 	r.OrigCrawlDelayMs = NullInt64{Value: origMs.Int64, Valid: origMs.Valid}
 	return &r, nil
@@ -240,14 +227,14 @@ func (c *Client) UpsertRobotsTxtSuccess(domain string, crawlDelayMs int64, ttlHo
 	expiresAt := time.Now().UTC().Add(time.Duration(ttlHours) * time.Hour)
 	_, err := c.db.Exec(`
 		INSERT INTO robots_txt_cache (domain, crawl_delay_ms, fetched_at, expires_at, checked_at, is_overridden)
-		VALUES ($1, $2, NOW(), $3, NOW(), '0')
+		VALUES ($1, $2, NOW(), $3, NOW(), false)
 		ON CONFLICT (domain) DO UPDATE SET
 			crawl_delay_ms = excluded.crawl_delay_ms,
 			fetched_at     = excluded.fetched_at,
 			expires_at     = excluded.expires_at,
 			checked_at     = excluded.checked_at,
 			updated_at     = NOW()
-		WHERE robots_txt_cache.is_overridden::int = 0`,
+		WHERE NOT robots_txt_cache.is_overridden`,
 		domain, crawlDelayMs, expiresAt)
 	return err
 }
@@ -256,7 +243,7 @@ func (c *Client) UpsertRobotsTxtNotFound(domain string, retryHours int64) error 
 	expiresAt := time.Now().UTC().Add(time.Duration(retryHours) * time.Hour)
 	_, err := c.db.Exec(`
 		INSERT INTO robots_txt_cache (domain, checked_at, expires_at, is_overridden)
-		VALUES ($1, NOW(), $2, '0')
+		VALUES ($1, NOW(), $2, false)
 		ON CONFLICT (domain) DO UPDATE SET
 			checked_at = NOW(),
 			expires_at = $3,

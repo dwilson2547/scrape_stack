@@ -1,20 +1,12 @@
-from contextlib import asynccontextmanager
 from fastapi import FastAPI
-from . import database as db_module
 from .routes import buckets, config, domains, robots, status
 
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    db_module.Base.metadata.create_all(bind=db_module.engine)
-    yield
-
-
+# The tables come from the migrations (python -m app.migrate, run by the chart's migration job before
+# this API or the gRPC server starts); the API never creates or alters them.
 app = FastAPI(
     title="Request Authorization API",
     description="Management API for the request authorization permit service.",
     version="0.1.0",
-    lifespan=lifespan,
 )
 
 app.include_router(domains.router, prefix="/api")
