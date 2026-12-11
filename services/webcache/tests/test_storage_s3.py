@@ -1,30 +1,21 @@
 """
-S3 storage tests using a MinIO testcontainer.
-
-These tests are skipped automatically when Docker is unavailable or
-the `testcontainers` package is not installed.
+S3 storage tests against an in-process S3-compatible server (moto; see the s3_server fixture).
 """
 
 import blake3
 import lz4.frame
-import pytest
 
 
 def _hash(content: str) -> str:
     return blake3.blake3(content.encode()).hexdigest()
-
-pytestmark = pytest.mark.skipif(
-    pytest.importorskip("testcontainers.minio", reason="testcontainers[minio] not installed") is None,
-    reason="testcontainers not available",
-)
 
 
 def _compress(text: str) -> bytes:
     return lz4.frame.compress(text.encode())
 
 
-class TestS3StorageViaMinio:
-    """Run the same contract tests as LocalStorage but against a real MinIO bucket."""
+class TestS3Storage:
+    """Run the same contract tests as LocalStorage but against an S3 bucket."""
 
     def test_write_and_read(self, s3_client):
         content = "<html>s3 content</html>"

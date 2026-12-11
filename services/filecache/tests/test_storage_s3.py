@@ -1,7 +1,4 @@
-"""S3 storage integration tests — runs against a live MinIO container.
-
-Skipped automatically when Docker / testcontainers is unavailable.
-"""
+"""S3 storage tests against an in-process S3-compatible server (moto; see the s3_server fixture)."""
 
 from __future__ import annotations
 
@@ -18,19 +15,13 @@ EXT = ".zip"
 CONTENT = b"S3 integration test content" * 20
 
 
-def _minio_url(container) -> str:
-    host = container.get_container_host_ip()
-    port = container.get_exposed_port(container.port)
-    return f"http://{host}:{port}"
-
-
 @pytest.fixture()
-def store(minio_container):
+def store(s3_server):
     return S3Storage(
         bucket=BUCKET,
-        endpoint_url=_minio_url(minio_container),
-        aws_access_key_id=minio_container.access_key,
-        aws_secret_access_key=minio_container.secret_key,
+        endpoint_url=s3_server.endpoint,
+        aws_access_key_id=s3_server.access_key,
+        aws_secret_access_key=s3_server.secret_key,
     )
 
 

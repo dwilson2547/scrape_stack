@@ -129,5 +129,5 @@ class ImgCacheClient(BaseCacheClient):
         return resp.json()
 
     def serve_url(self, content_hash: str, bucket: str = "default") -> str:
-        """Return the full URL for the ``/serve/{hash}`` endpoint."""
+        """Return the full URL for the ``/cache/serve/{hash}`` endpoint."""
         return f"{self._base}/cache/serve/{content_hash}?bucket={bucket}"
