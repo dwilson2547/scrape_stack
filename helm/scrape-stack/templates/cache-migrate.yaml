@@ -1,0 +1,56 @@
+{{- /*
+Each cache's migrations: the only thing that creates or changes its tables (the caches no longer do it
+at startup). Helm pre-install/pre-upgrade hooks, which Argo CD runs as PreSync hooks: they complete
+before the caches are updated, and a failure stops the sync. Idempotent, so running on every sync is
+harmless. Each runs from its own cache's image, which carries that cache's migrations.
+*/ -}}
+{{- $caches := list
+  (dict "name" "webcache" "image" .Values.images.webcache)
+  (dict "name" "imgcache" "image" .Values.images.imgcache)
+  (dict "name" "filecache" "image" .Values.images.filecache)
+  (dict "name" "vidcache" "image" .Values.images.vidcache)
+}}
+{{- range $caches }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .name }}-migrate
+  namespace: {{ include "scrape-stack.namespace" $ }}
+  labels:
+    app: {{ .name }}-migrate
+    {{- include "scrape-stack.labels" $ | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        app: {{ .name }}-migrate
+        {{- include "scrape-stack.podLabels" $ | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      containers:
+        - name: migrate
+          image: {{ .image }}
+          imagePullPolicy: {{ $.Values.imagePullPolicy }}
+          command: ["python", "-m", "app.migrate"]
+          env:
+            # The login reaches the driver as libpq's PGUSER/PGPASSWORD; the URL names only the database.
+            - name: PGUSER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.postgres.existingSecret }}
+                  key: POSTGRES_USER
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.postgres.existingSecret }}
+                  key: POSTGRES_PASSWORD
+            - name: DATABASE_URL
+              value: "postgresql://{{ $.Values.postgres.host }}:5432/{{ .name }}"
+{{- end }}
