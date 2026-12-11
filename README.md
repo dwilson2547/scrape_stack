@@ -140,21 +140,30 @@ settings changed.
 
 ## Database schemas
 
-request-auth's tables are defined only by the Alembic migrations in
-`services/request_authorization/api/migrations/`. Neither the gRPC server nor the management API
-creates or alters a table. They are applied by `python -m app.migrate` (in the API image):
+Every service's tables are defined only by its Alembic migrations; no service creates or alters a
+table when it starts. Each image carries its migrations and applies them with `python -m app.migrate`:
 
-- **Helm / Argo CD:** the `request-auth-migrate` job, a pre-install/pre-upgrade hook. Argo CD runs it
-  as a PreSync hook, before anything else syncs, and a failed migration stops the sync.
-- **docker compose:** the `request-auth-migrate` service, which the server and API wait for.
+| Service | Migrations | Database |
+|---|---|---|
+| request-auth (server + API) | `services/request_authorization/api/migrations/` (API image) | `request_auth` |
+| webcache | `services/webcache/migrations/` | `webcache` |
+| imgcache | `services/imgcache/migrations/` | `imgcache` |
+| filecache | `services/filecache/migrations/` | `filecache` |
+| vidcache | `services/vidcache/migrations/` | `vidcache` |
 
-To change a table, write a new revision by hand in `migrations/versions/`, update `app/models.py` to
-match, and run `tests/test_migrations.py` against Postgres (`TEST_POSTGRES_URL`; CI starts one). It
-checks that a new database, prod's original shape and dev's original shape all migrate to the
-same schema, matching the models.
+- **Helm / Argo CD:** one `<service>-migrate` job per database, a pre-install/pre-upgrade hook. Argo CD
+  runs them as PreSync hooks, before anything else syncs, and a failed migration stops the sync.
+- **docker compose:** a `<service>-migrate` service per database, which the service waits for.
+- **SQLite** (the caches' standalone default): run `python -m app.migrate` once before starting the
+  cache; filecache and vidcache take `--config <file>` to find the same database the service uses.
 
-The caches (webcache, imgcache, filecache, vidcache) still create their own tables at startup and
-have no migrations.
+`app.migrate` is safe to run any number of times. A database whose tables were made before the
+migrations (by the old startup code) is stamped at the baseline revision, never altered.
+
+To change a table, write a new revision in that service's `migrations/versions/` (`alembic revision
+--autogenerate` drafts one; review it), update `app/models.py` to match, and run
+`tests/test_migrations.py` against Postgres (`TEST_POSTGRES_URL`; CI starts one). The tests check
+that a new database matches the models and prod's tables, and that existing tables keep their rows.
 
 ## Data
 

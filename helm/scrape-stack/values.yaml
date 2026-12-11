@@ -16,10 +16,10 @@ images:
   browserless: ghcr.io/browserless/chromium@sha256:c4fd6493ff97936eb62cb35bbc19a428dda3d30905c3a59a28d9620f29b85db1
   requestAuthServer: dwilson2547/request-auth-server:sha-bff36ffd2672
   requestAuthApi: dwilson2547/request-auth-api:sha-bff36ffd2672
-  webcache: dwilson2547/webcache:sha-05c4e7d118c9
-  imgcache: dwilson2547/imgcache:sha-05c4e7d118c9
-  filecache: dwilson2547/filecache:sha-05c4e7d118c9
-  vidcache: dwilson2547/vidcache:sha-05c4e7d118c9
+  webcache: dwilson2547/webcache:sha-60f72441d74b
+  imgcache: dwilson2547/imgcache:sha-60f72441d74b
+  filecache: dwilson2547/filecache:sha-60f72441d74b
+  vidcache: dwilson2547/vidcache:sha-60f72441d74b
   cacheBrowserApi: dwilson2547/cache-browser-api:sha-05c4e7d118c9
   cacheBrowserUi: dwilson2547/cache-browser-ui:sha-05c4e7d118c9
 
