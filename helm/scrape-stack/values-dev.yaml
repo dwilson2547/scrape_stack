@@ -12,14 +12,6 @@ postgres:
 
 imagePullPolicy: Always
 
-# Dev-first pins (README "Releases"): the caches with their tables owned by the migrations (scrape-stack
-# 60f7244). Helm merges this map into values.yaml's `images`; drop each entry once main has it.
-images:
-  webcache: dwilson2547/webcache:sha-60f72441d74b
-  imgcache: dwilson2547/imgcache:sha-60f72441d74b
-  filecache: dwilson2547/filecache:sha-60f72441d74b
-  vidcache: dwilson2547/vidcache:sha-60f72441d74b
-
 persistence:
   webcache:
     storageClassName: nfs-dataset
