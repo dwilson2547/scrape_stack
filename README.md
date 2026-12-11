@@ -108,6 +108,36 @@ helm upgrade --install scrape-stack ./helm/scrape-stack -n scrape-stack --create
 helm upgrade --install scrape-stack ./helm/scrape-stack -n scrape-stack --create-namespace -f my-values.yaml
 ```
 
+## Releases
+
+Images are built only by CI. Each image and client library has its own workflow in
+`.github/workflows/`, which runs when its folder (or the workflow itself) changes:
+
+| Workflow | Builds |
+|---|---|
+| `request-auth-server`, `request-auth-api` | the request-auth images |
+| `webcache`, `imgcache`, `filecache`, `vidcache` | the cache images |
+| `cache-browser-api`, `cache-browser-ui` | the cache browser images |
+| `http-test-service` | the load-test target image |
+| `request-auth-client`, `cache-client` | nothing: tests and a package build (publishing to PyPI is by hand) |
+| `helm-ci` | lints the chart and publishes it on `main` |
+
+A pull request runs the tests and builds the image without pushing it. A push to `main` or `dev`
+runs the tests, then pushes the image tagged `sha-<first 12 characters of the commit>` and
+`<YYYYMMDD>.<run number>`, plus `latest` from `main`. The run's summary names the pushed sha tag.
+
+To release a change:
+
+1. Push it and wait for its workflow to pass.
+2. **Dev first:** on the `dev` branch, pin the sha tag in `helm/scrape-stack/values-dev.yaml`
+   under `images:`; Argo deploys it to `scrapestack-dev`.
+3. **Then prod:** on `main`, pin the same tag in `helm/scrape-stack/values.yaml` and bump
+   `version` in `Chart.yaml` (`helm-ci` fails on a chart version that is already published). Then
+   remove the dev override, so dev follows `main` again.
+
+Pod templates carry no chart-version label, so a release restarts only the pods whose image or
+settings changed.
+
 ## Data
 
 All persistent data is stored under `./data/` (created automatically on first start):

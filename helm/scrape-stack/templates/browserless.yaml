@@ -15,7 +15,7 @@ spec:
     metadata:
       labels:
         app: browserless
-        {{- include "scrape-stack.labels" . | nindent 8 }}
+        {{- include "scrape-stack.podLabels" . | nindent 8 }}
     spec:
       automountServiceAccountToken: false
       containers:
