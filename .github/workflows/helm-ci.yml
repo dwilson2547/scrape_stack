@@ -23,8 +23,10 @@ jobs:
       - uses: azure/setup-helm@v4
         with:
           version: v3.15.2
-      - name: Helm lint
-        run: helm lint helm/scrape-stack
+      - name: Helm lint (prod and dev values)
+        run: |
+          helm lint helm/scrape-stack
+          helm lint helm/scrape-stack -f helm/scrape-stack/values-dev.yaml
       - name: Helm package
         run: helm package helm/scrape-stack --destination /tmp/helm-dist
 
