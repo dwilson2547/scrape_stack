@@ -14,8 +14,8 @@ images:
   # Browserless 2.57.0 / Chrome 156, pinned by digest (`browserless/chrome:latest` had silently stayed
   # on 1.61.1 / Chrome 121, which Cloudflare blocked).
   browserless: ghcr.io/browserless/chromium@sha256:c4fd6493ff97936eb62cb35bbc19a428dda3d30905c3a59a28d9620f29b85db1
-  requestAuthServer: dwilson2547/request-auth-server:latest
-  requestAuthApi: dwilson2547/request-auth-api:latest
+  requestAuthServer: dwilson2547/request-auth-server:sha-b1bcbedd699f
+  requestAuthApi: dwilson2547/request-auth-api:sha-7adb0b5ddbd0
   requestAuthUi: dwilson2547/request-auth-ui:latest
   webcache: dwilson2547/webcache:latest
   imgcache: dwilson2547/imgcache:latest
