@@ -79,29 +79,36 @@ def client(app):
 
 
 # ---------------------------------------------------------------------------
-# MinIO testcontainer (session-scoped so the container starts once)
+# S3-compatible test server (session-scoped so it starts once)
 # ---------------------------------------------------------------------------
 
-def _minio_endpoint(container) -> str:
-    cfg = container.get_config()
-    return f"http://{cfg['endpoint']}"
+class _S3Server:
+    """moto's S3 server in a thread: no Docker needed. (These tests used a MinIO container until
+    the minio/minio image stopped being pullable from Docker Hub.)"""
+
+    access_key = "testing"
+    secret_key = "testing"
+
+    def __init__(self, server, endpoint: str):
+        self._server = server
+        self.endpoint = endpoint
 
 
 @pytest.fixture(scope="session")
-def minio_container():
-    """Start a MinIO container for the session. Requires Docker."""
-    pytest.importorskip("testcontainers.minio")
-    from testcontainers.minio import MinioContainer
+def s3_server():
+    from moto.server import ThreadedMotoServer
 
-    with MinioContainer() as minio:
-        yield minio
+    server = ThreadedMotoServer(ip_address="127.0.0.1", port=0)
+    server.start()
+    host, port = server.get_host_and_port()
+    yield _S3Server(server, f"http://{host}:{port}")
+    server.stop()
 
 
 @pytest.fixture()
-def s3_app(minio_container, tmp_path: Path):
+def s3_app(s3_server, tmp_path: Path):
     """
-    Return a FastAPI app wired to an in-memory SQLite DB and a MinIO-backed
-    S3 storage.
+    Return a FastAPI app wired to an in-memory SQLite DB and S3 storage.
     """
     import boto3
     from sqlalchemy.pool import StaticPool
@@ -112,12 +119,12 @@ def s3_app(minio_container, tmp_path: Path):
     from app.storage.s3 import S3Storage
 
     bucket = "test-webcache"
-    endpoint = _minio_endpoint(minio_container)
+    endpoint = s3_server.endpoint
     s3 = boto3.client(
         "s3",
         endpoint_url=endpoint,
-        aws_access_key_id=minio_container.access_key,
-        aws_secret_access_key=minio_container.secret_key,
+        aws_access_key_id=s3_server.access_key,
+        aws_secret_access_key=s3_server.secret_key,
         region_name="us-east-1",
     )
     try:
@@ -125,7 +132,7 @@ def s3_app(minio_container, tmp_path: Path):
     except s3.exceptions.BucketAlreadyOwnedByYou:
         pass
 
-    # Patch settings so S3Storage picks up the test MinIO instance
+    # Patch settings so S3Storage picks up the test S3 server
     import app.config as cfg_module
 
     original = cfg_module.settings
@@ -133,8 +140,8 @@ def s3_app(minio_container, tmp_path: Path):
         storage_backend="s3",
         s3_bucket=bucket,
         s3_endpoint_url=endpoint,
-        aws_access_key_id=minio_container.access_key,
-        aws_secret_access_key=minio_container.secret_key,
+        aws_access_key_id=s3_server.access_key,
+        aws_secret_access_key=s3_server.secret_key,
     )
 
     storage = S3Storage()

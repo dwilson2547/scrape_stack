@@ -70,6 +70,9 @@ def make_test_config(tmp_path: Path) -> Config:
         local=LocalStorageConfig(root=str(tmp_path / "storage")),
     )
     cfg.ingest = IngestConfig(temp_dir=str(tmp_path / "tmp"))
+    # The app fixture installs FakeRequestAuthClient; left enabled, the app's startup would replace
+    # it with a real client dialling localhost:9000.
+    cfg.request_auth.enabled = False
     return cfg
 
 
@@ -144,38 +147,47 @@ def client(app):
 
 
 # ---------------------------------------------------------------------- #
-# MinIO testcontainer (session-scoped — container starts once per session) #
+# S3-compatible test server (session-scoped — starts once per session)     #
 # ---------------------------------------------------------------------- #
 
-def _minio_endpoint(container) -> str:
-    host = container.get_container_host_ip()
-    port = container.get_exposed_port(container.port)
-    return f"http://{host}:{port}"
+class _S3Server:
+    """moto's S3 server in a thread: no Docker needed. (These tests used a MinIO container until
+    the minio/minio image stopped being pullable from Docker Hub.)"""
+
+    access_key = "testing"
+    secret_key = "testing"
+
+    def __init__(self, server, endpoint: str):
+        self._server = server
+        self.endpoint = endpoint
 
 
 @pytest.fixture(scope="session")
-def minio_container():
-    pytest.importorskip("testcontainers.minio")
-    from testcontainers.minio import MinioContainer
-    with MinioContainer() as minio:
-        yield minio
+def s3_server():
+    from moto.server import ThreadedMotoServer
+
+    server = ThreadedMotoServer(ip_address="127.0.0.1", port=0)
+    server.start()
+    host, port = server.get_host_and_port()
+    yield _S3Server(server, f"http://{host}:{port}")
+    server.stop()
 
 
 @pytest.fixture()
-def s3_app(minio_container, tmp_path: Path, tmp_ingest_dir: Path):
-    """FastAPI app wired to in-memory SQLite and a live MinIO S3 bucket."""
+def s3_app(s3_server, tmp_path: Path, tmp_ingest_dir: Path):
+    """FastAPI app wired to in-memory SQLite and an S3 bucket."""
     import boto3
     from app.api import create_app
     from app.config import Config, IndexConfig, IngestConfig, StorageConfig, S3Config
     from app.storage.s3 import S3Storage
 
-    endpoint = _minio_endpoint(minio_container)
+    endpoint = s3_server.endpoint
     bucket_name = "test-filecache"
     s3 = boto3.client(
         "s3",
         endpoint_url=endpoint,
-        aws_access_key_id=minio_container.access_key,
-        aws_secret_access_key=minio_container.secret_key,
+        aws_access_key_id=s3_server.access_key,
+        aws_secret_access_key=s3_server.secret_key,
         region_name="us-east-1",
     )
     try:
@@ -189,12 +201,13 @@ def s3_app(minio_container, tmp_path: Path, tmp_ingest_dir: Path):
         backend="s3",
         s3=S3Config(
             endpoint=endpoint,
-            access_key=minio_container.access_key,
-            secret_key=minio_container.secret_key,
+            access_key=s3_server.access_key,
+            secret_key=s3_server.secret_key,
             bucket=bucket_name,
         ),
     )
     cfg.ingest = IngestConfig(temp_dir=str(tmp_path / "tmp"))
+    cfg.request_auth.enabled = False  # see make_test_config
     (tmp_path / "tmp").mkdir(exist_ok=True)
 
     test_engine = create_engine(
@@ -222,8 +235,8 @@ def s3_app(minio_container, tmp_path: Path, tmp_ingest_dir: Path):
     s3_storage = S3Storage(
         bucket=bucket_name,
         endpoint_url=endpoint,
-        aws_access_key_id=minio_container.access_key,
-        aws_secret_access_key=minio_container.secret_key,
+        aws_access_key_id=s3_server.access_key,
+        aws_secret_access_key=s3_server.secret_key,
     )
     override_storage(s3_storage)
     request_auth_module.override_client(FakeRequestAuthClient())

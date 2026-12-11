@@ -1,0 +1,39 @@
+# request-auth Python client library (tests and package build; publishing is by hand)
+# Lives at the repo root: GitHub runs workflows only from .github/workflows/ at the top of the repo.
+# Tests and a package build run on every change.
+name: request-auth-client
+
+on:
+  push:
+    branches: [main, dev]
+    paths:
+      - 'services/request_authorization/client/**'
+      - 'services/request_authorization/proto/**'
+      - '.github/workflows/request-auth-client.yml'
+  pull_request:
+    paths:
+      - 'services/request_authorization/client/**'
+      - 'services/request_authorization/proto/**'
+      - '.github/workflows/request-auth-client.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/request_authorization/client
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: services/request_authorization/client/pyproject.toml
+      - name: Install
+        run: pip install build pytest -e .
+      - name: Test
+        run: python -m pytest -q tests && python -m build

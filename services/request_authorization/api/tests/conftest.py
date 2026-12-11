@@ -1,3 +1,9 @@
+import os
+
+# app.database builds its engine from DATABASE_URL at import time; the tests swap in their own engine
+# below, but the import still needs a URL it can parse.
+os.environ.setdefault("DATABASE_URL", "sqlite://")
+
 import pytest
 import app.database as db_module
 from fastapi.testclient import TestClient

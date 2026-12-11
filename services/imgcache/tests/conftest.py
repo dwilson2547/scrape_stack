@@ -38,29 +38,26 @@ def client(app):
 
 
 @pytest.fixture(scope="session")
-def minio_container():
-    try:
-        from testcontainers.minio import MinioContainer
-        container = MinioContainer()
-        container.start()
-        yield container
-        container.stop()
-    except Exception:
-        pytest.skip("Docker not available")
+def s3_endpoint():
+    """moto's S3 server in a thread: no Docker needed. (These tests used a MinIO container, and were
+    skipped once the minio/minio image stopped being pullable from Docker Hub.)"""
+    from moto.server import ThreadedMotoServer
+
+    server = ThreadedMotoServer(ip_address="127.0.0.1", port=0)
+    server.start()
+    host, port = server.get_host_and_port()
+    yield f"http://{host}:{port}"
+    server.stop()
 
 
 @pytest.fixture
-def s3_client(minio_container, tmp_path):
-    host = minio_container.get_container_host_ip()
-    port = minio_container.get_exposed_port(9000)
-    endpoint = f"http://{host}:{port}"
-
+def s3_client(s3_endpoint, tmp_path):
     from app.storage.s3 import S3Storage
     override_storage(S3Storage(
         bucket="test-imgcache",
-        endpoint_url=endpoint,
-        aws_access_key_id="minioadmin",
-        aws_secret_access_key="minioadmin",
+        endpoint_url=s3_endpoint,
+        aws_access_key_id="testing",
+        aws_secret_access_key="testing",
     ))
     engine = create_engine(
         "sqlite:///:memory:",
