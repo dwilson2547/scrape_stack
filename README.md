@@ -138,6 +138,24 @@ To release a change:
 Pod templates carry no chart-version label, so a release restarts only the pods whose image or
 settings changed.
 
+## Database schemas
+
+request-auth's tables are defined only by the Alembic migrations in
+`services/request_authorization/api/migrations/`. Neither the gRPC server nor the management API
+creates or alters a table. They are applied by `python -m app.migrate` (in the API image):
+
+- **Helm / Argo CD:** the `request-auth-migrate` job, a pre-install/pre-upgrade hook. Argo CD runs it
+  as a PreSync hook, before anything else syncs, and a failed migration stops the sync.
+- **docker compose:** the `request-auth-migrate` service, which the server and API wait for.
+
+To change a table, write a new revision by hand in `migrations/versions/`, update `app/models.py` to
+match, and run `tests/test_migrations.py` against Postgres (`TEST_POSTGRES_URL`; CI starts one). It
+checks that a new database, prod's original shape and dev's original shape all migrate to the
+same schema, matching the models.
+
+The caches (webcache, imgcache, filecache, vidcache) still create their own tables at startup and
+have no migrations.
+
 ## Data
 
 All persistent data is stored under `./data/` (created automatically on first start):
